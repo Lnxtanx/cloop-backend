@@ -1,5 +1,6 @@
 const prisma = require('../lib/prisma');
 const { ensureGlobalCurriculum, enrollUserInSubject } = require('./global-curriculum-pipeline');
+const { getBoardAliases, getGradeAliases } = require('../lib/curriculum-aliases');
 
 /**
  * Handle user signup and enroll into global curriculum
@@ -82,12 +83,14 @@ async function handleUserSignup(userId) {
         });
 
         if (!globalSubject) {
-          // Try flexible matching on board/grade variants
+          // Match known board ("ICSE" / "Indian Certificate...") and grade ("Class 8" / "Grade 8") variants
+          const boardAliases = getBoardAliases(board);
+          const gradeAliases = getGradeAliases(gradeLevel);
           globalSubject = await prisma.global_subjects.findFirst({
             where: {
               name: { equals: sub.name, mode: 'insensitive' },
-              board: { in: [board, board.includes('CBSE') ? 'CBSE' : board] },
-              grade: { in: [gradeLevel, gradeLevel.replace('Class', 'Grade').trim(), gradeLevel.replace('Grade', 'Class').trim()] }
+              board: { in: boardAliases },
+              grade: { in: gradeAliases }
             }
           });
         }
