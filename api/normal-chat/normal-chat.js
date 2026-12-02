@@ -1,6 +1,7 @@
 const express = require('express')
 const router = express.Router()
 const { authenticateToken } = require('../../middleware/auth')
+const { requireWalletBalance } = require('../../services/billing/wallet-service')
 const axios = require('axios')
 
 const prisma = require('../../lib/prisma')
@@ -104,7 +105,7 @@ router.get('/', authenticateToken, async (req, res) => {
 
 // POST /api/normal-chat/message
 // Send a new message in normal chat
-router.post('/message', authenticateToken, async (req, res) => {
+router.post('/message', authenticateToken, requireWalletBalance(), async (req, res) => {
 	let user_id = req.user?.user_id
 	const { message, session_id, from_report_id, from_q_index } = req.body
 
@@ -190,6 +191,7 @@ router.post('/message', authenticateToken, async (req, res) => {
 			\`\`\``
 
 			aiResponseText = await invokeModel(systemPrompt, messages, {
+				model: 'deepseek-flash',
 				maxTokens: 2048,
 				temperature: 0.7,
 				userId: user_id,

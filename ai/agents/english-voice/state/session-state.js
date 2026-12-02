@@ -162,12 +162,18 @@ function estimateTokenUsage(state, preset = 'completed') {
 		TOKEN_ESTIMATE_PRESETS[preset] || TOKEN_ESTIMATE_PRESETS.completed
 	const inputAudioSec = Math.round(state.userAudioChunksCount * AUDIO_SEC_PER_CHUNK)
 	const outputAudioSec = Math.round(state.aiAudioChunksCount * AUDIO_SEC_PER_CHUNK)
-	const promptTokens = Math.max(minPromptTokens, inputAudioSec * 25 + state.turns.length * tokensPerTurn)
-	const completionTokens = Math.max(minCompletionTokens, outputAudioSec * 32)
+	const audioInputTokens = inputAudioSec * 25
+	const textInputTokens = state.turns.length * tokensPerTurn
+	const promptTokens = Math.max(minPromptTokens, audioInputTokens + textInputTokens)
+	const audioOutputTokens = outputAudioSec * 32
+	const completionTokens = Math.max(minCompletionTokens, audioOutputTokens)
 	return {
 		promptTokens,
 		completionTokens,
 		totalTokens: promptTokens + completionTokens,
+		audioInputTokens,
+		textInputTokens,
+		audioOutputTokens,
 		inputAudioSec,
 		outputAudioSec,
 	}

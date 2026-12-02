@@ -199,6 +199,7 @@ async function invokeModel(systemPrompt, messages = [], options = {}) {
           completionTokens,
           totalTokens,
           cachedPromptTokens,
+          cacheMissTokens,
           reasoningTokens,
           requestDurationMs: durationMs,
           status: 'success',

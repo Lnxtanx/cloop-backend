@@ -74,6 +74,10 @@ model users {
   topic_chat_errors         topic_chat_errors[]
   topic_chat_sessions_rel   topic_chat_sessions[]
   tutor_turn_logs           tutor_turn_logs[]
+  // --- Pay-As-You-Go Billing & Wallet ---
+  wallet                    user_wallets?
+  payment_orders            payment_orders[]
+  wallet_ledger_entries     wallet_ledger_entries[]
   // --- Deprecated (old per-user curriculum) ---
   chapters_deprecated       chapters[]
   topics_deprecated         topics[]
@@ -1196,4 +1200,120 @@ model topic_academic_intelligence {
   topic                   global_topics @relation(fields: [topic_id], references: [id], onDelete: Cascade)
 
   @@index([topic_id])
+}
+
+// ==========================================================
+// Pay-As-You-Go Billing, DB FX/Model Rates, Razorpay & Wallet
+// ==========================================================
+
+model billing_settings {
+  id                       Int      @id @default(1)
+  usd_to_inr               Decimal  @default(92.8000) @db.Decimal(10, 4)
+  target_margin_percent    Decimal  @default(60.00) @db.Decimal(5, 2)
+  margin_mode              String   @default("gross_margin") @db.VarChar(20)
+  gst_percent              Decimal  @default(18.00) @db.Decimal(5, 2)
+  gst_inclusive            Boolean  @default(true)
+  min_topup_paise          Int      @default(100)
+  free_trial_inr           Decimal  @default(15.0000) @db.Decimal(10, 4)
+  min_balance_to_start_inr Decimal  @default(0.5000) @db.Decimal(10, 4)
+  low_balance_warning_inr  Decimal  @default(15.0000) @db.Decimal(10, 4)
+  enforce_wallet_balance   Boolean  @default(true)
+  updated_by_user_id       Int?
+  updated_at               DateTime @default(now()) @updatedAt @db.Timestamp(6)
+}
+
+model ai_model_pricing_rates {
+  id                         Int      @id @default(autoincrement())
+  provider                   String   @db.VarChar(40)
+  model_name                 String   @db.VarChar(100)
+  pricing_period             String   @db.VarChar(30)
+  input_cache_hit_usd_per_1m Decimal  @db.Decimal(12, 6)
+  input_cache_miss_usd_per_1m Decimal @db.Decimal(12, 6)
+  output_usd_per_1m          Decimal  @db.Decimal(12, 6)
+  effective_from             DateTime @default(now()) @db.Timestamp(6)
+  is_active                  Boolean  @default(true)
+  notes                      String?  @db.Text
+  updated_at                 DateTime @default(now()) @updatedAt @db.Timestamp(6)
+
+  @@unique([provider, model_name, pricing_period], map: "uq_ai_model_pricing_provider_model_period")
+}
+
+model billing_topup_packs {
+  id           Int      @id @default(autoincrement())
+  code         String   @unique @db.VarChar(50)
+  label        String   @db.VarChar(100)
+  amount_paise Int
+  bonus_inr    Decimal  @default(0.0000) @db.Decimal(10, 4)
+  currency     String   @default("INR") @db.VarChar(10)
+  description  String?  @db.Text
+  is_active    Boolean  @default(true)
+  sort_order   Int      @default(0)
+  updated_at   DateTime @default(now()) @updatedAt @db.Timestamp(6)
+}
+
+model user_wallets {
+  user_id                        Int      @id
+  balance_micro_inr              BigInt   @default(0)
+  lifetime_topup_micro_inr       BigInt   @default(0)
+  lifetime_billed_micro_inr      BigInt   @default(0)
+  lifetime_provider_cost_micro_inr BigInt @default(0)
+  trial_claimed                  Boolean  @default(false)
+  updated_at                     DateTime @default(now()) @updatedAt @db.Timestamp(6)
+
+  user                           users    @relation(fields: [user_id], references: [user_id], onDelete: Cascade)
+}
+
+model payment_orders {
+  id                      Int       @id @default(autoincrement())
+  user_id                 Int
+  pack_code               String?   @db.VarChar(50)
+  provider                String    @default("razorpay") @db.VarChar(30)
+  razorpay_order_id       String    @unique @db.VarChar(100)
+  razorpay_payment_id     String?   @unique @db.VarChar(100)
+  razorpay_signature      String?   @db.VarChar(256)
+  receipt                 String    @unique @db.VarChar(60)
+  amount_paise            Int
+  currency                String    @default("INR") @db.VarChar(10)
+  wallet_credit_micro_inr BigInt
+  gst_paise               Int       @default(0)
+  status                  String    @default("CREATED") @db.VarChar(30)
+  error_code              String?   @db.VarChar(80)
+  error_description       String?   @db.Text
+  verified_at             DateTime? @db.Timestamp(6)
+  created_at              DateTime  @default(now()) @db.Timestamp(6)
+
+  user                    users     @relation(fields: [user_id], references: [user_id], onDelete: Cascade)
+  ledger_entries          wallet_ledger_entries[]
+
+  @@index([user_id, created_at(sort: Desc)], map: "idx_payment_orders_user_created")
+  @@index([status], map: "idx_payment_orders_status")
+}
+
+model wallet_ledger_entries {
+  id                       BigInt          @id @default(autoincrement())
+  user_id                  Int
+  entry_type               String          @db.VarChar(30)
+  amount_micro_inr         BigInt
+  balance_after_micro_inr  BigInt
+  feature_area             String?         @db.VarChar(50)
+  sub_feature              String?         @db.VarChar(50)
+  provider                 String?         @db.VarChar(40)
+  model_name               String?         @db.VarChar(100)
+  pricing_period           String?         @db.VarChar(30)
+  provider_cost_usd_micros BigInt?
+  provider_cost_micro_inr  BigInt?
+  usd_to_inr_snapshot      Decimal?        @db.Decimal(10, 4)
+  margin_percent_snapshot  Decimal?        @db.Decimal(5, 2)
+  margin_mode_snapshot     String?         @db.VarChar(20)
+  ai_token_log_id          BigInt?
+  payment_order_id         Int?
+  idempotency_key          String          @unique @db.VarChar(120)
+  metadata                 Json?
+  created_at               DateTime        @default(now()) @db.Timestamp(6)
+
+  user                     users           @relation(fields: [user_id], references: [user_id], onDelete: Cascade)
+  payment_order            payment_orders? @relation(fields: [payment_order_id], references: [id], onDelete: SetNull)
+
+  @@index([user_id, created_at(sort: Desc)], map: "idx_wallet_ledger_user_created")
+  @@index([entry_type], map: "idx_wallet_ledger_type")
 }

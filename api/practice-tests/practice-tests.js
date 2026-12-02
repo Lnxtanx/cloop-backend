@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { authenticateToken } = require('../../middleware/auth');
+const { requireWalletBalance } = require('../../services/billing/wallet-service');
 const prisma = require('../../lib/prisma');
 const { generatePracticeQuestions } = require('../../services/ai/practice-test');
 
@@ -8,7 +9,7 @@ const { generatePracticeQuestions } = require('../../services/ai/practice-test')
  * POST /api/practice-tests/generate
  * Generates a 15-question MCQ test for a specific exam and subject
  */
-router.post('/generate', authenticateToken, async (req, res) => {
+router.post('/generate', authenticateToken, requireWalletBalance(), async (req, res) => {
     // Increase timeout for AI generation (5 minutes)
     req.setTimeout(300000);
     res.setTimeout(300000);

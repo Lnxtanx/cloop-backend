@@ -45,6 +45,7 @@ async function generatePracticeQuestions(examType, subject, chapters = [], userI
     try {
         console.log(`[PracticeTest] 🚀 Generating 15 questions for ${examType} - ${subject}`);
         const responseText = await invokeModel(systemPrompt, [{ role: 'user', content: userPrompt }], {
+            model: 'deepseek-flash',
             temperature: 0.7,
             maxTokens: 4096,
             userId,

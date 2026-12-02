@@ -13,6 +13,11 @@ const { invokeReasoner, extractJson } = require('./deepseek/reasoner');
 const { executeSearch, fetchWebPage, searchCurriculumSyllabus } = require('./deepseek/search');
 const { MODELS, ENDPOINTS, THINKING_CONFIG, TIMEOUTS } = require('./deepseek/constants');
 const { recordTokenUsage } = require('./telemetry/token-logger');
+const {
+  calculateTokenCost,
+  PROVIDER_PRICING,
+  getDeepSeekPricingPeriod,
+} = require('./telemetry/cost-calculator');
 const { assembleCachedPrompt, computeCacheMetrics } = require('./cache/prompt-cache');
 const gemini = require('./gemini');
 
@@ -25,6 +30,9 @@ module.exports = {
   fetchWebPage,
   searchCurriculumSyllabus,
   recordTokenUsage,
+  calculateTokenCost,
+  PROVIDER_PRICING,
+  getDeepSeekPricingPeriod,
   assembleCachedPrompt,
   computeCacheMetrics,
 
@@ -51,6 +59,9 @@ module.exports = {
   },
   telemetry: {
     recordTokenUsage,
+    calculateTokenCost,
+    PROVIDER_PRICING,
+    getDeepSeekPricingPeriod,
   },
   cache: {
     assembleCachedPrompt,

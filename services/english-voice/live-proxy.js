@@ -16,6 +16,7 @@ const WebSocket = require('ws')
 const url = require('url')
 const jwt = require('jsonwebtoken')
 const prisma = require('../../lib/prisma')
+const { checkMinimumBalance } = require('../billing/wallet-service')
 const { createEnglishVoiceAgent } = require('../../ai/agents/english-voice')
 const {
 	buildConversationPcm,
@@ -78,6 +79,23 @@ function handleAssessmentWsUpgrade(server) {
 			sendJson(clientWs, { type: 'error', message: 'Missing sessionId or auth' })
 			clientWs.close(4002, 'Missing parameters')
 			return
+		}
+
+		try {
+			const balanceCheck = await checkMinimumBalance(userId)
+			if (!balanceCheck.allowed) {
+				sendJson(clientWs, {
+					type: 'error',
+					code: 'INSUFFICIENT_BALANCE',
+					message: 'Insufficient wallet balance. Please top up before starting a voice session.',
+					balance_inr: balanceCheck.balanceInr,
+					required_inr: balanceCheck.minRequiredInr,
+				})
+				clientWs.close(4002, 'Insufficient wallet balance')
+				return
+			}
+		} catch (balErr) {
+			console.warn('[Voice WS] Balance check warning:', balErr.message)
 		}
 
 		const sid = parseInt(sessionId)

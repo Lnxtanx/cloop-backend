@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const prisma = require('../../lib/prisma');
-const { getTokenUsageSummary, logTokenUsage } = require('../../services/token-tracker');
+const { getTokenUsageSummary, getTokenCostReport, logTokenUsage } = require('../../services/token-tracker');
 const { authenticateToken } = require('../../middleware/auth');
 
 /**
@@ -20,6 +20,34 @@ router.get('/summary', async (req, res) => {
     } catch (err) {
         console.error('[AnalyticsAPI] Error fetching token summary:', err);
         return res.status(500).json({ error: 'Failed to fetch token summary analytics' });
+    }
+});
+
+/**
+ * GET /api/analytics/tokens/costs
+ * Compute real provider cost (USD/INR, cache-hit vs cache-miss vs output) and user billable rate with target margin
+ */
+router.get('/costs', async (req, res) => {
+    try {
+        const { userId, featureArea, fromDate, toDate, margin, marginMode, usdInr, limit } = req.query;
+        const report = await getTokenCostReport({
+            userId,
+            featureArea,
+            fromDate,
+            toDate,
+            margin,
+            marginMode,
+            usdInr,
+            limit,
+        });
+
+        return res.status(200).json({
+            success: true,
+            data: report,
+        });
+    } catch (err) {
+        console.error('[AnalyticsAPI] Error computing token cost report:', err);
+        return res.status(500).json({ error: 'Failed to compute token cost analytics' });
     }
 });
 

@@ -2,6 +2,8 @@ const express = require('express');
 const router = express.Router();
 const prisma = require('../../lib/prisma');
 const jwt = require('jsonwebtoken');
+const { JWT_SECRET } = require('../../middleware/auth');
+const { requireWalletBalance } = require('../../services/billing/wallet-service');
 const { generateEnglishTopicChatResponse, generateEnglishTopicGreeting } = require('../../services/ai/english-topic-chat');
 const { COURSE_CATALOG } = require('../../ai/agents/english-voice/prompts');
 
@@ -11,8 +13,9 @@ function authMiddleware(req, res, next) {
   if (authHeader && authHeader.startsWith('Bearer ')) {
     const token = authHeader.split(' ')[1];
     try {
-      const decoded = jwt.verify(token, process.env.JWT_SECRET || 'secret');
+      const decoded = jwt.verify(token, JWT_SECRET);
       req.userId = decoded.userId || decoded.id || decoded.user_id;
+      req.user = { ...decoded, user_id: req.userId };
     } catch {
       req.userId = null;
     }
@@ -357,7 +360,7 @@ router.get('/messages', async (req, res) => {
  * POST /api/english/chat/message
  * Handles user response turn: evaluates grammar/vocabulary and returns AI tutor response
  */
-router.post('/message', async (req, res) => {
+router.post('/message', requireWalletBalance(), async (req, res) => {
   const { topicId, trackKey, chapterKey, message: userMessage, session_time_seconds } = req.body;
   const userId = req.userId || 1;
 
@@ -578,7 +581,7 @@ router.post('/message', async (req, res) => {
  * POST /api/english/chat/general
  * Freeform English AI tutor powered by DeepSeek
  */
-router.post('/general', async (req, res) => {
+router.post('/general', requireWalletBalance(), async (req, res) => {
   const { message: userMessage } = req.body;
   const userId = req.userId || 1;
 
@@ -603,9 +606,9 @@ Help ${userProfile?.name || 'the user'} improve English speaking, grammar, writi
       systemPrompt,
       [{ role: 'user', content: userMessage }],
       {
-        modelId: 'deepseek-v4-pro',
+        modelId: 'deepseek-flash',
         temperature: 0.7,
-        userId,
+        userId: req.userId || null,
         featureArea: 'general_english_tutor'
       }
     ).catch(() => "I'm here to help you practice English! Ask me anything about grammar, vocabulary, or conversation practice.");
@@ -627,7 +630,7 @@ Help ${userProfile?.name || 'the user'} improve English speaking, grammar, writi
  * POST /api/english/chat/translate
  * Translates an English tutor message into the learner's preferred language (e.g. Hindi, Spanish)
  */
-router.post('/translate', async (req, res) => {
+router.post('/translate', requireWalletBalance(), async (req, res) => {
   const { text, targetLanguage = 'Hindi' } = req.body || {};
 
   if (!text || !text.trim()) {
@@ -648,8 +651,9 @@ ${text}`;
       prompt,
       [{ role: 'user', content: 'Translate now.' }],
       {
-        modelId: 'deepseek-v4-pro',
+        modelId: 'deepseek-flash',
         temperature: 0.3,
+        userId: req.userId || null,
         featureArea: 'chat_translation'
       }
     );

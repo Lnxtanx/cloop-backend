@@ -139,10 +139,17 @@ async function generateText({
 
     const durationMs = Date.now() - startTime;
     const rawUsage = data.usageMetadata || {};
+    const promptTokens = rawUsage.promptTokenCount || 0;
+    const completionTokens = rawUsage.candidatesTokenCount || 0;
+    const totalTokens = rawUsage.totalTokenCount || promptTokens + completionTokens;
+    const cachedPromptTokens = rawUsage.cachedContentTokenCount || 0;
+    const reasoningTokens =
+      rawUsage.thoughtsTokenCount ||
+      Math.max(0, totalTokens - promptTokens - completionTokens);
     const usage = {
-      promptTokens: rawUsage.promptTokenCount || 0,
-      completionTokens: rawUsage.candidatesTokenCount || 0,
-      totalTokens: rawUsage.totalTokenCount || 0,
+      promptTokens,
+      completionTokens,
+      totalTokens,
     };
 
     if (featureArea) {
@@ -152,9 +159,11 @@ async function generateText({
         subFeature,
         provider: 'google',
         modelName: model,
-        promptTokens: usage.promptTokens,
-        completionTokens: usage.completionTokens,
-        totalTokens: usage.totalTokens,
+        promptTokens,
+        completionTokens,
+        cachedPromptTokens,
+        reasoningTokens,
+        totalTokens,
         requestDurationMs: durationMs,
         status: 'success',
         metadata,

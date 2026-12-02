@@ -2,6 +2,7 @@ const express = require('express')
 const router = express.Router()
 const axios = require('axios')
 const { authenticateToken } = require('../../middleware/auth')
+const { requireWalletBalance } = require('../../services/billing/wallet-service')
 const { generateTopicChatResponse, generateTopicGreeting, generateTopicGoals, filterGoalsForStartingTopic } = require('../../services/topic-chat/topic-chat')
 const { publicChatProcess } = require('../../services/tutor-core/public-feedback')
 const { invokeModel } = require('../../services/ai/deepseek-client')
@@ -945,7 +946,7 @@ router.get('/:topicId', authenticateToken, async (req, res) => {
 
 // POST /api/topic-chats/:topicId/message
 // Send a new message in the topic chat
-router.post('/:topicId/message', authenticateToken, async (req, res) => {
+router.post('/:topicId/message', authenticateToken, requireWalletBalance(), async (req, res) => {
 	let user_id = req.user?.user_id
 	const { topicId } = req.params
 	const { message, file_url, file_type, voice_enabled } = req.body

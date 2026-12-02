@@ -347,19 +347,29 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 				},
 			}).catch(() => {})
 
-			const { promptTokens, completionTokens, totalTokens } = estimateTokenUsage(state, 'client_closed')
+			const usage = estimateTokenUsage(state, 'client_closed')
 			recordTokenUsage({
 				userId: state.userId,
 				featureArea: 'voice_session',
 				subFeature: 'live_audio',
 				provider: 'google',
 				modelName: modelName(),
-				promptTokens,
-				completionTokens,
-				totalTokens,
+				promptTokens: usage.promptTokens,
+				completionTokens: usage.completionTokens,
+				totalTokens: usage.totalTokens,
+				audioInputTokens: usage.audioInputTokens,
+				audioOutputTokens: usage.audioOutputTokens,
 				requestDurationMs: durationSec * 1000,
 				status: 'success',
-				metadata: { sessionId: state.sessionId, durationSeconds: durationSec, wordsSpoken: userWords, exitReason: 'client_closed' },
+				metadata: {
+					sessionId: state.sessionId,
+					durationSeconds: durationSec,
+					wordsSpoken: userWords,
+					exitReason: 'client_closed',
+					audio_input_tokens: usage.audioInputTokens,
+					audio_output_tokens: usage.audioOutputTokens,
+					text_input_tokens: usage.textInputTokens,
+				},
 			})
 		}
 	}
@@ -500,7 +510,7 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 					// Log Token Usage for Live Voice Audio
 					if (!state.tokensLogged) {
 						state.tokensLogged = true
-						const { promptTokens, completionTokens, totalTokens } = estimateTokenUsage(state, 'completed')
+						const usage = estimateTokenUsage(state, 'completed')
 
 						recordTokenUsage({
 							userId: state.userId,
@@ -508,9 +518,11 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 							subFeature: 'live_audio',
 							provider: 'google',
 							modelName: modelName(),
-							promptTokens,
-							completionTokens,
-							totalTokens,
+							promptTokens: usage.promptTokens,
+							completionTokens: usage.completionTokens,
+							totalTokens: usage.totalTokens,
+							audioInputTokens: usage.audioInputTokens,
+							audioOutputTokens: usage.audioOutputTokens,
 							requestDurationMs: durationSec * 1000,
 							status: 'success',
 							metadata: {
@@ -521,6 +533,9 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 								questionsAsked: args.questions_asked || state.questionCount,
 								wordsSpoken: userWords,
 								audioUrl: uploadedAudioUrl,
+								audio_input_tokens: usage.audioInputTokens,
+								audio_output_tokens: usage.audioOutputTokens,
+								text_input_tokens: usage.textInputTokens,
 							}
 						})
 					}

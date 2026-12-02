@@ -57,7 +57,11 @@ const corsOptions = {
 }
 
 app.use(cors(corsOptions))
-app.use(express.json())
+app.use(express.json({
+	verify: (req, _res, buf) => {
+		req.rawBody = buf
+	},
+}))
 
 // Serve Turn Inspector & Context Observatory Dashboard
 app.use('/inspector', express.static(path.join(__dirname, 'public/inspector')))
@@ -118,6 +122,11 @@ app.use('/api/assessment', require('./api/assessment/assessment-routes'))
 // Voice Practice Sessions & Learner Profile (v2 Architecture)
 app.use('/api/voice-sessions', require('./api/voice-sessions/voice-session-routes'))
 app.use('/api/learner-profile', require('./api/voice-sessions/learner-profile-routes'))
+
+// Pay-As-You-Go Billing, DB Pricing Config, Wallet & Razorpay Checkout
+const billingRouter = require('./api/billing/billing')
+app.use('/api/billing', billingRouter)
+app.use('/api', billingRouter.createOrderAliasRouter())
 
 const PORT = process.env.PORT || 4000
 const HOST = process.env.HOST || '0.0.0.0' // Listen on all network interfaces
