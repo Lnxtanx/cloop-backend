@@ -128,6 +128,9 @@ const billingRouter = require('./api/billing/billing')
 app.use('/api/billing', billingRouter)
 app.use('/api', billingRouter.createOrderAliasRouter())
 
+// Public read-only curriculum catalog & sitemap routes for SEO
+app.use('/api/public/curriculum', require('./api/curriculum/public-curriculum'))
+
 const PORT = process.env.PORT || 4000
 const HOST = process.env.HOST || '0.0.0.0' // Listen on all network interfaces
 
