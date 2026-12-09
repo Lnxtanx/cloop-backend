@@ -8,24 +8,45 @@ const prismaPath = require.resolve('../../lib/prisma');
 let deletedUserId = null;
 let updatedUserId = null;
 
+const mockUsers = [
+  {
+    user_id: 101,
+    name: 'Test Student',
+    email: 'student@example.com',
+    phone: '+919876543210',
+    guest_id: 'GUEST-77777',
+    created_at: new Date().toISOString(),
+    num_chats: 5,
+    num_lessons: 2,
+  },
+];
+
 require.cache[prismaPath] = {
   id: prismaPath,
   filename: prismaPath,
   loaded: true,
   exports: {
+    notifications: {
+      create: async () => ({}),
+    },
     users: {
-      findUnique: async ({ where }) => {
-        if (where.user_id === 101) {
-          return {
-            user_id: 101,
-            name: 'Test Student',
-            email: 'student@example.com',
-            created_at: new Date().toISOString(),
-            num_chats: 5,
-            num_lessons: 2,
-          };
+      findFirst: async ({ where }) => {
+        const matches = (u, cond) => {
+          if (!cond) return false;
+          if (cond.user_id !== undefined) return u.user_id === cond.user_id;
+          if (cond.guest_id?.equals) return String(u.guest_id || '').toLowerCase() === String(cond.guest_id.equals).toLowerCase();
+          if (cond.email?.equals) return String(u.email || '').toLowerCase() === String(cond.email.equals).toLowerCase();
+          if (cond.phone?.equals) return String(u.phone || '').toLowerCase() === String(cond.phone.equals).toLowerCase();
+          if (Array.isArray(cond.phone?.in)) return cond.phone.in.includes(u.phone);
+          return false;
+        };
+        if (Array.isArray(where?.OR)) {
+          return mockUsers.find((u) => where.OR.some((c) => matches(u, c))) || null;
         }
         return null;
+      },
+      findUnique: async ({ where }) => {
+        return mockUsers.find((u) => u.user_id === where.user_id) || null;
       },
       update: async ({ where, data }) => {
         updatedUserId = where.user_id;
@@ -129,4 +150,30 @@ test('DELETE /api/login/users/:id with valid owner token successfully deletes ac
   const body = await res.json();
   assert.equal(body.ok, true);
   assert.equal(deletedUserId, 101, 'Owner user 101 was successfully deleted');
+});
+
+test('POST /api/login logs in via guest_id, email, and normalized phone variants', async () => {
+  for (const identifier of ['guest-77777', 'STUDENT@EXAMPLE.COM', '9876543210', '+91 98765-43210']) {
+    const res = await fetch(baseUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ emailOrPhone: identifier }),
+    });
+    assert.equal(res.status, 200, `Expected 200 for ${identifier}`);
+    const body = await res.json();
+    assert.equal(body.user.user_id, 101);
+    assert.equal(body.user.guest_id, 'GUEST-77777');
+    assert.equal(body.user.phone, '+919876543210');
+  }
+});
+
+test('POST /api/login rejects partial substrings and avoids GUEST-<user_id> collision', async () => {
+  for (const badInput of ['example.com', 'Test Student', '9876', 'GUEST-101']) {
+    const res = await fetch(baseUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ emailOrPhone: badInput }),
+    });
+    assert.equal(res.status, 401, `Expected 401 for unsafe lookup "${badInput}"`);
+  }
 });

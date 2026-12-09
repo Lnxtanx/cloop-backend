@@ -24,6 +24,8 @@ router.get('/', authenticateToken, async (req, res) => {
         user_id: true,
         name: true,
         email: true,
+        phone: true,
+        guest_id: true,
         grade_level: true,
         board: true,
         subjects: true,

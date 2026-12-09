@@ -1,11 +1,11 @@
 const express = require('express')
-const bcrypt = require('bcryptjs')
 const jwt = require('jsonwebtoken')
 
 const router = express.Router()
 
 const prisma = require('../../lib/prisma')
 const { authenticateToken } = require('../../middleware/auth')
+const { stripHiddenChars, parsePhoneInput } = require('../../lib/contact-utils')
 
 const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key'
 
@@ -24,12 +24,7 @@ router.post('/', async (req, res) => {
 	console.log('Login request received:', req.body);
 
 	const { emailOrPhone } = req.body || {};
-	const rawInput = String(emailOrPhone || '');
-	// Remove outer whitespace, non-breaking spaces, zero-width spaces, and extra tabs/newlines
-	const cleanInput = rawInput
-		.trim()
-		.replace(/[\u200B-\u200D\uFEFF\u00A0]/g, '')
-		.replace(/\s+/g, ' ');
+	const cleanInput = stripHiddenChars(emailOrPhone);
 
 	if (!cleanInput) {
 		console.log('Login error: emailOrPhone required');
@@ -37,68 +32,48 @@ router.post('/', async (req, res) => {
 	}
 
 	try {
-		console.log(`Searching for user with cleanInput="${cleanInput}" (raw="${rawInput}")`);
+		console.log(`Searching for user with cleanInput="${cleanInput}"`);
 
-		// Extract potential numeric user_id if input is formatted like "GUEST-1234" or small numeric ID
-		// Note: PostgreSQL user_id is INT4 (signed 32-bit integer, max 2,147,483,647).
-		// Phone numbers (like 8390174500) or larger numbers must NOT be queried as user_id.
-		const guestMatch = cleanInput.match(/^guest-(\d+)$/i);
-		const digitsOnlyPhone = cleanInput.replace(/\D/g, '');
-
+		const phoneInfo = parsePhoneInput(cleanInput);
 		let parsedUserId = null;
-		if (guestMatch) {
-			const id = parseInt(guestMatch[1], 10);
-			if (!isNaN(id) && id > 0 && id <= 2147483647) {
-				parsedUserId = id;
-			}
-		} else if (/^\d{1,7}$/.test(cleanInput)) {
-			// Pure numeric user ID under 8 digits (not a 10-digit mobile phone number)
+		// Only parse pure numeric user IDs (< 8 digits) — never parse random GUEST-xxxxx numbers as user_id
+		if (/^\d{1,7}$/.test(cleanInput)) {
 			const id = parseInt(cleanInput, 10);
 			if (!isNaN(id) && id > 0 && id <= 2147483647) {
 				parsedUserId = id;
 			}
 		}
 
-		// Build flexible lookup criteria
+		// Exact lookup across Guest ID, registered email, and normalized phone variants
 		const orConditions = [
+			{ guest_id: { equals: cleanInput, mode: 'insensitive' } },
 			{ email: { equals: cleanInput, mode: 'insensitive' } },
 			{ phone: { equals: cleanInput, mode: 'insensitive' } },
-			{ name: { equals: cleanInput, mode: 'insensitive' } },
 		];
 
+		if (phoneInfo.valid && phoneInfo.candidates.length > 0) {
+			orConditions.push({ phone: { in: phoneInfo.candidates } });
+		}
 		if (parsedUserId !== null) {
 			orConditions.push({ user_id: parsedUserId });
 		}
-		if (digitsOnlyPhone && digitsOnlyPhone.length >= 4) {
-			orConditions.push({ phone: { contains: digitsOnlyPhone } });
-		}
 
-		let user = await prisma.users.findFirst({
+		const user = await prisma.users.findFirst({
 			where: { OR: orConditions },
 		});
 
-		// Fallback: if not found, try matching substring of email or name
-		if (!user) {
-			user = await prisma.users.findFirst({
-				where: {
-					OR: [
-						{ email: { contains: cleanInput, mode: 'insensitive' } },
-						{ name: { contains: cleanInput, mode: 'insensitive' } },
-					],
-				},
-			});
-		}
-
 		if (!user) {
 			console.log('User not found for:', cleanInput);
-			return res.status(401).json({ error: 'User not found. Please check for typos or click Sign Up.' });
+			return res.status(401).json({ error: 'User not found. Please check your Guest ID, email, or phone number, or click Sign Up.' });
 		}
 
-		console.log('User found:', { user_id: user.user_id, email: user.email, name: user.name });
+		console.log('User found:', { user_id: user.user_id, email: user.email, guest_id: user.guest_id, name: user.name });
 
 		const payload = {
 			user_id: user.user_id,
 			email: user.email,
+			guest_id: user.guest_id || null,
+			phone: user.phone || null,
 			name: user.name,
 		}
 
@@ -161,6 +136,8 @@ router.get('/users/:id', authenticateToken, authorizeUserOwner, async (req, res)
 				user_id: true,
 				name: true,
 				email: true,
+				phone: true,
+				guest_id: true,
 				created_at: true,
 				num_chats: true,
 				num_lessons: true,
@@ -213,7 +190,10 @@ router.put('/users/:id', authenticateToken, authorizeUserOwner, async (req, res)
 		if (subjects !== undefined) data.subjects = subjects
 		if (language_id !== undefined) data.language_id = language_id
 		if (study_goal !== undefined) data.study_goal = study_goal
-		if (phone !== undefined) data.phone = phone
+		if (phone !== undefined) {
+			const parsedPhone = parsePhoneInput(phone)
+			data.phone = parsedPhone.valid ? parsedPhone.normalized : (stripHiddenChars(phone) || null)
+		}
 
 		const updated = await prisma.users.update({
 			where: { user_id: id },
@@ -222,6 +202,8 @@ router.put('/users/:id', authenticateToken, authorizeUserOwner, async (req, res)
 				user_id: true,
 				name: true,
 				email: true,
+				phone: true,
+				guest_id: true,
 				grade_level: true,
 				board: true,
 				subjects: true,

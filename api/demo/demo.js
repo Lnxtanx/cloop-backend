@@ -24,21 +24,29 @@ router.post('/session', async (req, res) => {
 		if (!isFreshRequested) {
 			try {
 				const masterUser = await prisma.users.findFirst({
-					where: { email: { equals: DEMO_MASTER_EMAIL, mode: 'insensitive' } },
+					where: {
+						OR: [
+							{ guest_id: { equals: DEMO_MASTER_EMAIL, mode: 'insensitive' } },
+							{ email: { equals: DEMO_MASTER_EMAIL, mode: 'insensitive' } },
+						]
+					},
 					select: {
 						user_id: true,
 						name: true,
 						email: true,
+						guest_id: true,
 						created_at: true,
 					}
 				});
 
 				if (masterUser) {
-					console.log(`[Demo] Serving showcase chat from master account ${masterUser.email} (User ID ${masterUser.user_id})`);
+					const masterGuestId = masterUser.guest_id || masterUser.email;
+					console.log(`[Demo] Serving showcase chat from master account ${masterGuestId} (User ID ${masterUser.user_id})`);
 
 					const tokenPayload = {
 						user_id: masterUser.user_id,
 						email: masterUser.email,
+						guest_id: masterGuestId,
 						name: masterUser.name,
 						is_demo: true,
 					};
@@ -52,9 +60,10 @@ router.post('/session', async (req, res) => {
 							user_id: masterUser.user_id,
 							name: masterUser.name,
 							email: masterUser.email,
+							guest_id: masterGuestId,
 							is_demo: true,
 						},
-						guestId: masterUser.email,
+						guestId: masterGuestId,
 						demoTopic: {
 							topicId: 3474,
 							topicTitle: 'Concept 1: What Is a Force: Push and Pull',
@@ -81,7 +90,8 @@ router.post('/session', async (req, res) => {
 		const user = await prisma.users.create({
 			data: {
 				name: studentName,
-				email: guestId, // Guest ID is stored in email field across Cloop
+				email: guestId, // Fallback placeholder for isolated demo accounts
+				guest_id: guestId,
 				phone: null,
 				grade_level: 'Grade 8',
 				board: 'CBSE',
@@ -93,6 +103,7 @@ router.post('/session', async (req, res) => {
 				user_id: true,
 				name: true,
 				email: true,
+				guest_id: true,
 				created_at: true,
 			}
 		});
@@ -121,15 +132,17 @@ router.post('/session', async (req, res) => {
 		}
 
 		// Generate standard JWT token valid for 7 days
+		const resolvedGuestId = user.guest_id || guestId;
 		const tokenPayload = {
 			user_id: user.user_id,
 			email: user.email,
+			guest_id: resolvedGuestId,
 			name: user.name,
 			is_demo: true,
 		};
 		const token = jwt.sign(tokenPayload, JWT_SECRET, { expiresIn: '7d' });
 
-		console.log(`[Demo] Fresh session created successfully: User ID ${user.user_id} (${guestId})`);
+		console.log(`[Demo] Fresh session created successfully: User ID ${user.user_id} (${resolvedGuestId})`);
 
 		return res.status(201).json({
 			success: true,
@@ -139,9 +152,10 @@ router.post('/session', async (req, res) => {
 				user_id: user.user_id,
 				name: user.name,
 				email: user.email,
+				guest_id: resolvedGuestId,
 				is_demo: true,
 			},
-			guestId,
+			guestId: resolvedGuestId,
 			demoTopic: {
 				topicId: 3474,
 				topicTitle: 'Concept 1: What Is a Force: Push and Pull',
