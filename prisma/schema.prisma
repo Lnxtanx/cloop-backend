@@ -38,6 +38,7 @@ model users {
   board                     String?                     @db.VarChar(50)
   subjects                  String[]
   preferred_language        String?                     @db.VarChar(50)
+  second_language           String?                     @db.VarChar(100)
   study_goal                String?
   avatar_url                String?
   avatar_choice             String?                     @db.VarChar(50)
@@ -925,6 +926,7 @@ model learner_profiles {
   id                Int       @id @default(autoincrement())
   user_id           Int       @unique
   native_language   String?   @db.VarChar(50)
+  second_language   String?   @db.VarChar(100)
   english_level     String?   @db.VarChar(30)
   cefr_estimate     String?   @db.VarChar(5)
   strengths         Json?

@@ -75,6 +75,8 @@ router.post('/', async (req, res) => {
 			guest_id: user.guest_id || null,
 			phone: user.phone || null,
 			name: user.name,
+			preferred_language: user.preferred_language || null,
+			second_language: user.second_language || null,
 		}
 
 		// Always generate a token since JWT_SECRET is required
@@ -138,6 +140,7 @@ router.get('/users/:id', authenticateToken, authorizeUserOwner, async (req, res)
 				email: true,
 				phone: true,
 				guest_id: true,
+				second_language: true,
 				created_at: true,
 				num_chats: true,
 				num_lessons: true,
@@ -180,7 +183,7 @@ router.put('/users/:id', authenticateToken, authorizeUserOwner, async (req, res)
 	const id = Number(req.params.id)
 	if (!id) return res.status(400).json({ error: 'invalid id' })
 
-	const { name, grade_level_id, board_id, subjects, language_id, study_goal, phone } = req.body
+	const { name, grade_level_id, board_id, subjects, language_id, study_goal, phone, second_language } = req.body
 
 	try {
 		const data = {}
@@ -190,6 +193,7 @@ router.put('/users/:id', authenticateToken, authorizeUserOwner, async (req, res)
 		if (subjects !== undefined) data.subjects = subjects
 		if (language_id !== undefined) data.language_id = language_id
 		if (study_goal !== undefined) data.study_goal = study_goal
+		if (second_language !== undefined) data.second_language = stripHiddenChars(second_language) || null
 		if (phone !== undefined) {
 			const parsedPhone = parsePhoneInput(phone)
 			data.phone = parsedPhone.valid ? parsedPhone.normalized : (stripHiddenChars(phone) || null)
@@ -208,6 +212,7 @@ router.put('/users/:id', authenticateToken, authorizeUserOwner, async (req, res)
 				board: true,
 				subjects: true,
 				preferred_language: true,
+				second_language: true,
 				study_goal: true,
 				created_at: true,
 				num_chats: true,

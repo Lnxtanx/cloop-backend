@@ -112,6 +112,7 @@ function handleAssessmentWsUpgrade(server) {
 					name: userName,
 					englishLevel: profile.english_level || 'Beginner',
 					nativeLanguage: profile.native_language || 'Hindi',
+					secondLanguage: profile.second_language || null,
 					openErrors: Array.isArray(profile.open_errors) ? profile.open_errors : [],
 					resumeData: resumeData,
 				}

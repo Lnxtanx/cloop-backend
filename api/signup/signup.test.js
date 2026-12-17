@@ -8,6 +8,7 @@ const curriculumPath = require.resolve('../../services/curriculum-auto-trigger')
 const resendPath = require.resolve('resend');
 
 let usersStore = [];
+let learnerProfilesStore = [];
 let nextUserId = 200;
 let sentEmails = [];
 let mockResendResult = { data: { id: 're_msg_123' }, error: null };
@@ -105,6 +106,8 @@ require.cache[prismaPath] = {
           email: data.email,
           phone: data.phone || null,
           guest_id: data.guest_id || null,
+          preferred_language: data.preferred_language || null,
+          second_language: data.second_language || null,
           created_at: new Date().toISOString(),
           num_chats: 0,
           num_lessons: 0,
@@ -116,6 +119,18 @@ require.cache[prismaPath] = {
         const user = usersStore.find((u) => u.user_id === where.user_id);
         Object.assign(user, data);
         return user;
+      },
+    },
+    learner_profiles: {
+      upsert: async ({ where, update, create }) => {
+        let lp = learnerProfilesStore.find((p) => p.user_id === where.user_id);
+        if (lp) {
+          Object.assign(lp, update);
+        } else {
+          lp = { id: learnerProfilesStore.length + 1, ...create };
+          learnerProfilesStore.push(lp);
+        }
+        return lp;
       },
     },
   },
@@ -257,7 +272,7 @@ test('POST /api/signup preserves legacy isEnglishApp quick signup without email/
   assert.equal(sentEmails.length, 0);
 });
 
-test('POST /api/signup with isEnglishApp + email/phone delivers Cloop English branded Guest ID email', async () => {
+test('POST /api/signup with isEnglishApp + email/phone delivers Cloop English branded Guest ID email and stores second_language', async () => {
   const res = await fetch(baseUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -265,6 +280,7 @@ test('POST /api/signup with isEnglishApp + email/phone delivers Cloop English br
       name: 'Neha',
       email: 'neha@example.com',
       phone: '+91 98111 22334',
+      second_language: 'Marathi',
       isEnglishApp: true,
       skipCurriculumGeneration: true,
     }),
@@ -274,6 +290,8 @@ test('POST /api/signup with isEnglishApp + email/phone delivers Cloop English br
   assert.match(body.guestId, /^GUEST-\d{5,6}$/);
   assert.equal(body.user.email, 'neha@example.com');
   assert.equal(body.user.phone, '+919811122334');
+  assert.equal(body.user.second_language, 'Marathi');
+  assert.equal(learnerProfilesStore.find((p) => p.user_id === body.user.user_id)?.second_language, 'Marathi');
   assert.equal(body.emailSent, true);
   assert.equal(sentEmails.length, 1);
   assert.match(sentEmails[0].payload.subject, /Cloop English/);

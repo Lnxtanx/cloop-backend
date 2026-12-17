@@ -65,19 +65,21 @@ router.get('/', async (req, res) => {
  */
 router.put('/', async (req, res) => {
   try {
-    const { native_language, english_level, track_preferences } = req.body || {}
+    const { native_language, second_language, english_level, track_preferences } = req.body || {}
 
     const profile = await prisma.learner_profiles.upsert({
       where: { user_id: req.userId },
       update: {
         native_language: native_language !== undefined ? native_language : undefined,
+        second_language: second_language !== undefined ? second_language : undefined,
         english_level: english_level !== undefined ? english_level : undefined,
         track_preferences: track_preferences !== undefined ? track_preferences : undefined,
         updated_at: new Date(),
       },
       create: {
         user_id: req.userId,
-        native_language: native_language || 'Hindi',
+        native_language: native_language || second_language || 'Hindi',
+        second_language: second_language || null,
         english_level: english_level || 'Beginner',
         track_preferences: track_preferences || {},
       },

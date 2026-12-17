@@ -13,6 +13,7 @@ router.put('/update', authenticateToken, async (req, res) => {
     board,
     subjects,
     preferred_language,
+    second_language,
     study_goal,
     avatar_choice,
     avatar_url
@@ -35,6 +36,7 @@ router.put('/update', authenticateToken, async (req, res) => {
         board,
         subjects,
         preferred_language,
+        second_language,
         study_goal,
         avatar_choice,
         avatar_url
@@ -49,6 +51,7 @@ router.put('/update', authenticateToken, async (req, res) => {
         board: true,
         subjects: true,
         preferred_language: true,
+        second_language: true,
         study_goal: true,
         avatar_choice: true,
         avatar_url: true

@@ -64,7 +64,7 @@ async function generateUniqueGuestId(requestedGuestId) {
 }
 
 // POST /api/signup/
-// body: { name, email, phone, guestId?, grade_level?, board?, subjects?, preferred_language?, study_goal?, isEnglishApp? }
+// body: { name, email, phone, guestId?, grade_level?, board?, subjects?, preferred_language?, second_language?, study_goal?, fluencyLevel?, isEnglishApp? }
 router.post('/', async (req, res) => {
 	const {
 		name,
@@ -75,7 +75,9 @@ router.post('/', async (req, res) => {
 		board,
 		subjects,
 		preferred_language,
+		second_language,
 		study_goal,
+		fluencyLevel,
 		isEnglishApp,
 	} = req.body || {}
 
@@ -132,6 +134,7 @@ router.post('/', async (req, res) => {
 		const storedEmail = normalizedEmail || finalGuestId
 		const storedPhone = phoneInfo.valid ? phoneInfo.normalized : null
 		const hasRealEmail = Boolean(normalizedEmail && isValidEmail(normalizedEmail) && !isSyntheticGuestEmail(normalizedEmail))
+		const cleanSecondLanguage = stripHiddenChars(second_language) || null
 		// Look up the actual database records to get their names/codes
 		let boardName = null
 		let languageName = null
@@ -190,6 +193,7 @@ router.post('/', async (req, res) => {
 				board: boardName,
 				subjects: [], // Keep empty array since we'll use user_subjects table
 				preferred_language: languageName,
+				second_language: cleanSecondLanguage,
 				study_goal,
 			},
 			select: {
@@ -198,11 +202,40 @@ router.post('/', async (req, res) => {
 				email: true,
 				phone: true,
 				guest_id: true,
+				preferred_language: true,
+				second_language: true,
 				created_at: true,
 				num_chats: true,
 				num_lessons: true,
 			}
 		})
+
+		// Initialize learner_profiles with second_language / english_level when available (e.g. Cloop English signup)
+		if (
+			(Boolean(isEnglishApp) || cleanSecondLanguage || fluencyLevel) &&
+			prisma.learner_profiles &&
+			typeof prisma.learner_profiles.upsert === 'function'
+		) {
+			try {
+				await prisma.learner_profiles.upsert({
+					where: { user_id: user.user_id },
+					update: {
+						second_language: cleanSecondLanguage || undefined,
+						native_language: cleanSecondLanguage || languageName || undefined,
+						english_level: fluencyLevel || undefined,
+						updated_at: new Date(),
+					},
+					create: {
+						user_id: user.user_id,
+						native_language: cleanSecondLanguage || languageName || 'Hindi',
+						second_language: cleanSecondLanguage,
+						english_level: fluencyLevel || 'Beginner',
+					},
+				})
+			} catch (lpErr) {
+				console.warn('[Signup] Non-fatal learner_profiles init warning:', lpErr.message)
+			}
+		}
 
 		// Create user_subjects entries if subjects were selected
 		let subjectCodes = [];
@@ -288,6 +321,8 @@ router.post('/', async (req, res) => {
 				email: user.email,
 				phone: user.phone || null,
 				guest_id: resolvedGuestId,
+				preferred_language: user.preferred_language || null,
+				second_language: user.second_language || null,
 			},
 			guestId: resolvedGuestId,
 			emailSent: Boolean(emailResult.sent),

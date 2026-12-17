@@ -30,6 +30,7 @@ router.get('/', authenticateToken, async (req, res) => {
         board: true,
         subjects: true,
         preferred_language: true,
+        second_language: true,
         study_goal: true,
         avatar_choice: true,
         avatar_url: true,
