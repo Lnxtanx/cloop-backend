@@ -257,6 +257,30 @@ test('POST /api/signup preserves legacy isEnglishApp quick signup without email/
   assert.equal(sentEmails.length, 0);
 });
 
+test('POST /api/signup with isEnglishApp + email/phone delivers Cloop English branded Guest ID email', async () => {
+  const res = await fetch(baseUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: 'Neha',
+      email: 'neha@example.com',
+      phone: '+91 98111 22334',
+      isEnglishApp: true,
+      skipCurriculumGeneration: true,
+    }),
+  });
+  assert.equal(res.status, 201);
+  const body = await res.json();
+  assert.match(body.guestId, /^GUEST-\d{5,6}$/);
+  assert.equal(body.user.email, 'neha@example.com');
+  assert.equal(body.user.phone, '+919811122334');
+  assert.equal(body.emailSent, true);
+  assert.equal(sentEmails.length, 1);
+  assert.match(sentEmails[0].payload.subject, /Cloop English/);
+  assert.ok(sentEmails[0].payload.html.includes('https://english.cloopapp.com'));
+  assert.ok(sentEmails[0].payload.html.includes(body.guestId));
+});
+
 test('POST /api/signup/resend-code resends Guest ID email and enforces cooldown', async () => {
   usersStore.push({
     user_id: 505,

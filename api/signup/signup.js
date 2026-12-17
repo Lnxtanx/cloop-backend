@@ -275,6 +275,7 @@ router.post('/', async (req, res) => {
 				to: user.email,
 				name: user.name,
 				guestId: resolvedGuestId,
+				isEnglishApp: Boolean(isEnglishApp),
 			})
 		}
 
@@ -366,6 +367,7 @@ router.post('/resend-code', authenticateToken, async (req, res) => {
 			to: user.email,
 			name: user.name,
 			guestId,
+			isEnglishApp: Boolean(req.body && req.body.isEnglishApp),
 		})
 
 		if (!emailResult.sent) {
