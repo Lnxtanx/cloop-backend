@@ -99,6 +99,8 @@ router.put('/', async (req, res) => {
 const multer = require('multer')
 const { extractResumeText } = require('../../services/english-voice/resume-parser')
 const { structureResumeText } = require('../../services/english-voice/resume-structurer')
+const { gig, grad } = require('../../ai/agents/english-voice/courses')
+const { normaliseLevel } = require('../../ai/agents/english-voice/prompts/language-ladder')
 
 // In-memory upload only: strictly NO saving to disk or S3
 const upload = multer({
@@ -146,13 +148,16 @@ router.post('/resume', upload.single('resume'), async (req, res) => {
 
     console.log(`📄 [Resume API] Extracted ${rawText.length} characters of clean text. Structuring with AI...`)
 
-    // 2. AI Structuring (DeepSeek / Gemini fallback)
-    const structuredData = await structureResumeText(rawText, {
-      targetRole: (targetRole || '').trim(),
-      targetCompany: (targetCompany || '').trim(),
-      candidateName: req.userName,
-      userId: req.userId,
-    })
+    // 2. AI Structuring (DeepSeek / Gemini fallback) + Graduate CV normalization
+    const [structuredData, graduateCv] = await Promise.all([
+      structureResumeText(rawText, {
+        targetRole: (targetRole || '').trim(),
+        targetCompany: (targetCompany || '').trim(),
+        candidateName: req.userName,
+        userId: req.userId,
+      }),
+      grad.extractCvProfile(rawText, { userId: req.userId }).catch(() => null),
+    ])
 
     console.log(`✅ [Resume API] Resume structured successfully. Primary role: ${structuredData.primary_role}`)
 
@@ -180,6 +185,12 @@ router.post('/resume', upload.single('resume'), async (req, res) => {
       resume: resumeRecord,
     }
 
+    const resolvedGradCv = graduateCv || grad.cvProfileFromStructuredResume(structuredData, rawText)
+    currentPreferences.graduate = {
+      ...grad.normaliseGraduateProgress(currentPreferences.graduate, profile?.english_level),
+      cvProfile: resolvedGradCv,
+    }
+
     const updatedProfile = await prisma.learner_profiles.upsert({
       where: { user_id: req.userId },
       update: {
@@ -198,12 +209,136 @@ router.post('/resume', upload.single('resume'), async (req, res) => {
       success: true,
       message: 'Resume parsed and interview context prepared successfully!',
       resume: resumeRecord,
+      cvProfile: resolvedGradCv,
     })
   } catch (error) {
     console.error('❌ [Resume API] Error processing resume:', error)
     return res.status(500).json({
       error: error.message || 'Failed to process resume file.',
     })
+  }
+})
+
+/**
+ * POST /api/learner-profile/cv-text
+ * Extract and normalise a Graduate CV profile from pasted CV / LinkedIn text.
+ */
+router.post('/cv-text', async (req, res) => {
+  try {
+    const { cvText, target } = req.body || {}
+    const cvProfile = await grad.extractCvProfile(cvText, { userId: req.userId })
+    if (target && grad.findRole(target)) {
+      cvProfile.target = { sector: target.sector, role: target.role }
+      cvProfile.targetSource = 'user'
+    }
+
+    const profile = await prisma.learner_profiles.findUnique({
+      where: { user_id: req.userId },
+    })
+    let currentPreferences = profile?.track_preferences || {}
+    if (typeof currentPreferences !== 'object' || Array.isArray(currentPreferences)) {
+      currentPreferences = {}
+    }
+
+    currentPreferences.graduate = {
+      ...grad.normaliseGraduateProgress(currentPreferences.graduate, profile?.english_level),
+      cvProfile,
+    }
+    if (!currentPreferences.active_course) {
+      currentPreferences.active_course = 'graduate'
+    }
+
+    await prisma.learner_profiles.upsert({
+      where: { user_id: req.userId },
+      update: { track_preferences: currentPreferences, updated_at: new Date() },
+      create: {
+        user_id: req.userId,
+        native_language: 'Hindi',
+        english_level: 'Beginner',
+        track_preferences: currentPreferences,
+      },
+    })
+
+    return res.json({ success: true, cvProfile })
+  } catch (error) {
+    const status = /too short/i.test(error.message) ? 400 : 500
+    return res.status(status).json({ error: error.message || 'Failed to parse CV text' })
+  }
+})
+
+/**
+ * PUT /api/learner-profile/course
+ * Update learner's active course ('gig' | 'graduate'), gig role, graduate level/target role, or speech speed.
+ */
+router.put('/course', async (req, res) => {
+  try {
+    const { activeCourse, gigRole, graduateLevel, graduateTarget, speechSpeed, promote } = req.body || {}
+
+    const profile = await prisma.learner_profiles.findUnique({
+      where: { user_id: req.userId },
+    })
+
+    let prefs = profile?.track_preferences || {}
+    if (typeof prefs !== 'object' || Array.isArray(prefs)) prefs = {}
+    prefs = { ...prefs }
+
+    if (activeCourse === 'gig' || activeCourse === 'graduate') {
+      prefs.active_course = activeCourse
+    }
+    if (speechSpeed) {
+      prefs.speech_speed = normaliseLevel(speechSpeed)
+    }
+
+    if (gigRole) {
+      const prevGig = gig.normaliseGigProgress(prefs.gig)
+      prefs.gig = { ...prevGig, role: gig.cleanRoleKey(gigRole) }
+    }
+
+    let gradState = grad.normaliseGraduateProgress(prefs.graduate, profile?.english_level)
+    const existingCv = prefs.graduate?.cvProfile || null
+    if (graduateLevel) {
+      gradState.level = normaliseLevel(graduateLevel)
+    }
+    if (promote) {
+      gradState = grad.promoteLevel(gradState)
+    }
+
+    let nextCv = existingCv ? { ...existingCv } : null
+    if (graduateTarget && grad.findRole(graduateTarget)) {
+      if (!nextCv) nextCv = grad.normaliseCvProfile({}, '')
+      nextCv.target = { sector: graduateTarget.sector, role: graduateTarget.role }
+      nextCv.targetSource = 'user'
+    }
+
+    prefs.graduate = {
+      ...gradState,
+      ...(nextCv ? { cvProfile: nextCv } : {}),
+    }
+
+    const updated = await prisma.learner_profiles.upsert({
+      where: { user_id: req.userId },
+      update: {
+        track_preferences: prefs,
+        updated_at: new Date(),
+      },
+      create: {
+        user_id: req.userId,
+        native_language: 'Hindi',
+        english_level: 'Beginner',
+        track_preferences: prefs,
+      },
+    })
+
+    return res.json({
+      success: true,
+      activeCourse: prefs.active_course || 'graduate',
+      gig: prefs.gig || gig.newGigProgress(),
+      graduate: prefs.graduate,
+      profile: updated,
+    })
+  } catch (error) {
+    console.error('[Profile Course API] Error updating course settings:', error)
+    return res.status(500).json({ error: 'Failed to update course settings' })
   }
 })
 

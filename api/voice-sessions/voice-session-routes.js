@@ -7,6 +7,7 @@ const router = express.Router()
 const prisma = require('../../lib/prisma')
 const { consolidateSessionErrors } = require('../../ai/agents/english-voice/evaluation/consolidator')
 const { getFluencyDashboardData } = require('../../ai/agents/english-voice/reporting/dashboard')
+const { gig, grad } = require('../../ai/agents/english-voice/courses')
 const s3Storage = require('../../services/english-voice/audio-storage')
 
 /**
@@ -31,6 +32,71 @@ function authenticateUser(req, res, next) {
 }
 
 router.use(authenticateUser)
+
+/**
+ * GET /api/voice-sessions/catalog
+ * Returns the two-course English curriculum (Gig Workers + Graduates)
+ * hydrated with the authenticated learner's live progress and next recommended plan.
+ */
+router.get('/catalog', async (req, res) => {
+  try {
+    const profile = await prisma.learner_profiles.findUnique({
+      where: { user_id: req.userId },
+    }).catch(() => null)
+
+    const user = await prisma.users.findUnique({
+      where: { user_id: req.userId },
+      select: { name: true, second_language: true },
+    }).catch(() => null)
+
+    const prefs =
+      profile?.track_preferences && typeof profile.track_preferences === 'object' && !Array.isArray(profile.track_preferences)
+        ? profile.track_preferences
+        : {}
+
+    const activeCourse =
+      prefs.active_course === 'gig' || prefs.active_course === 'graduate'
+        ? prefs.active_course
+        : 'graduate'
+
+    const gigProgress = gig.normaliseGigProgress(prefs.gig)
+    const nextGigPlan = gig.planGigSession(gigProgress.role, gigProgress)
+
+    const gradProgress = grad.normaliseGraduateProgress(prefs.graduate, profile?.english_level)
+    const cvProfile =
+      prefs.graduate?.cvProfile ||
+      grad.cvProfileFromStructuredResume(prefs.interview_prep?.resume?.data) ||
+      grad.normaliseCvProfile({}, '')
+    const nextGraduatePlan = grad.planGraduateSession(gradProgress, cvProfile, {
+      name: user?.name || req.userName,
+      level: gradProgress.level,
+    })
+
+    return res.json({
+      activeCourse,
+      secondLanguage: profile?.second_language || user?.second_language || profile?.native_language || null,
+      speechSpeed: prefs.speech_speed || profile?.english_level || 'Beginner',
+      gig: {
+        stats: gig.GIG_STATS,
+        roles: gig.listGigRoles(),
+        progress: gigProgress,
+        nextPlan: nextGigPlan,
+      },
+      graduate: {
+        stats: grad.GRAD_STATS,
+        catalog: grad.listGraduateTracks(),
+        progress: gradProgress,
+        cvProfile,
+        readiness: grad.readinessByTrack(gradProgress),
+        levelUp: grad.checkLevelUp({ ...gradProgress, available: nextGraduatePlan.available }),
+        nextPlan: nextGraduatePlan,
+      },
+    })
+  } catch (error) {
+    console.error('[Voice Catalog API] Error:', error)
+    return res.status(500).json({ error: 'Failed to load English curriculum catalog' })
+  }
+})
 
 /**
  * POST /api/voice-sessions
@@ -112,6 +178,71 @@ router.get('/:id/result', async (req, res) => {
   } catch (error) {
     console.error('[Voice API] Error fetching session result:', error)
     return res.status(500).json({ error: 'Failed to get session result' })
+  }
+})
+
+/**
+ * GET /api/voice-sessions/catalog
+ * Returns the two-course English curriculum (Gig Workers + Graduates)
+ * hydrated with the authenticated learner's live progress and next recommended plan.
+ */
+router.get('/catalog', async (req, res) => {
+  try {
+    const profile = await prisma.learner_profiles.findUnique({
+      where: { user_id: req.userId },
+    }).catch(() => null)
+
+    const user = await prisma.users.findUnique({
+      where: { user_id: req.userId },
+      select: { name: true, second_language: true },
+    }).catch(() => null)
+
+    const prefs =
+      profile?.track_preferences && typeof profile.track_preferences === 'object' && !Array.isArray(profile.track_preferences)
+        ? profile.track_preferences
+        : {}
+
+    const activeCourse =
+      prefs.active_course === 'gig' || prefs.active_course === 'graduate'
+        ? prefs.active_course
+        : 'graduate'
+
+    const gigProgress = gig.normaliseGigProgress(prefs.gig)
+    const nextGigPlan = gig.planGigSession(gigProgress.role, gigProgress)
+
+    const gradProgress = grad.normaliseGraduateProgress(prefs.graduate, profile?.english_level)
+    const cvProfile =
+      prefs.graduate?.cvProfile ||
+      grad.cvProfileFromStructuredResume(prefs.interview_prep?.resume?.data) ||
+      grad.normaliseCvProfile({}, '')
+    const nextGraduatePlan = grad.planGraduateSession(gradProgress, cvProfile, {
+      name: user?.name || req.userName,
+      level: gradProgress.level,
+    })
+
+    return res.json({
+      activeCourse,
+      secondLanguage: profile?.second_language || user?.second_language || profile?.native_language || null,
+      speechSpeed: prefs.speech_speed || profile?.english_level || 'Beginner',
+      gig: {
+        stats: gig.GIG_STATS,
+        roles: gig.listGigRoles(),
+        progress: gigProgress,
+        nextPlan: nextGigPlan,
+      },
+      graduate: {
+        stats: grad.GRAD_STATS,
+        catalog: grad.listGraduateTracks(),
+        progress: gradProgress,
+        cvProfile,
+        readiness: grad.readinessByTrack(gradProgress),
+        levelUp: grad.checkLevelUp({ ...gradProgress, available: nextGraduatePlan.available }),
+        nextPlan: nextGraduatePlan,
+      },
+    })
+  } catch (error) {
+    console.error('[Voice Catalog API] Error:', error)
+    return res.status(500).json({ error: 'Failed to load English curriculum catalog' })
   }
 })
 

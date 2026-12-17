@@ -78,6 +78,9 @@ router.post('/', async (req, res) => {
 		second_language,
 		study_goal,
 		fluencyLevel,
+		course_track,
+		gig_role,
+		speech_speed,
 		isEnglishApp,
 	} = req.body || {}
 
@@ -210,19 +213,42 @@ router.post('/', async (req, res) => {
 			}
 		})
 
-		// Initialize learner_profiles with second_language / english_level when available (e.g. Cloop English signup)
+		// Initialize learner_profiles with course selection, second_language & english_level when available (e.g. Cloop English signup)
 		if (
-			(Boolean(isEnglishApp) || cleanSecondLanguage || fluencyLevel) &&
+			(Boolean(isEnglishApp) || cleanSecondLanguage || fluencyLevel || course_track) &&
 			prisma.learner_profiles &&
 			typeof prisma.learner_profiles.upsert === 'function'
 		) {
 			try {
+				const rawCourse = String(course_track || study_goal || '').toLowerCase()
+				const resolvedCourse = /gig|worker|job\s*english/i.test(rawCourse)
+					? 'gig'
+					: /grad|interview|career|workplace/i.test(rawCourse)
+						? 'graduate'
+						: null
+				const rawLevel = String(speech_speed || fluencyLevel || '').toLowerCase()
+				const normSpeed = /adv|fluent|c1|c2/.test(rawLevel)
+					? 'advanced'
+					: /inter|b1|b2/.test(rawLevel)
+						? 'intermediate'
+						: 'basic'
+				const initialPrefs = {}
+				if (resolvedCourse) initialPrefs.active_course = resolvedCourse
+				if (fluencyLevel || speech_speed) initialPrefs.speech_speed = normSpeed
+				if (gig_role) {
+					initialPrefs.gig = { role: String(gig_role).trim().toLowerCase(), lessonsDone: 0, mastered: [], toReview: [], soundsToPractise: [] }
+				}
+				if (resolvedCourse === 'graduate') {
+					initialPrefs.graduate = { level: normSpeed, lessonsDone: 0, mastered: [], attempts: {}, toReview: [], history: [] }
+				}
+
 				await prisma.learner_profiles.upsert({
 					where: { user_id: user.user_id },
 					update: {
 						second_language: cleanSecondLanguage || undefined,
 						native_language: cleanSecondLanguage || languageName || undefined,
 						english_level: fluencyLevel || undefined,
+						...(Object.keys(initialPrefs).length > 0 ? { track_preferences: initialPrefs } : {}),
 						updated_at: new Date(),
 					},
 					create: {
@@ -230,6 +256,7 @@ router.post('/', async (req, res) => {
 						native_language: cleanSecondLanguage || languageName || 'Hindi',
 						second_language: cleanSecondLanguage,
 						english_level: fluencyLevel || 'Beginner',
+						...(Object.keys(initialPrefs).length > 0 ? { track_preferences: initialPrefs } : {}),
 					},
 				})
 			} catch (lpErr) {

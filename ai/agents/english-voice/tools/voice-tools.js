@@ -120,8 +120,98 @@ const LOG_ERROR_TOOL = {
           key_errors: { type: 'ARRAY', description: 'Main errors as "said -> correct"', items: { type: 'STRING' } },
           scenario_used: { type: 'STRING', description: 'Label of the situation practised this session' },
           next_session_focus: { type: 'STRING', description: 'The one thing to practise next time' },
+          english_comprehension: { type: 'STRING', enum: ['struggled', 'ok', 'strong'], description: 'Bilingual sessions: how well the learner understood English' },
+          local_language_reliance: { type: 'STRING', enum: ['high', 'medium', 'low'], description: 'Bilingual sessions: how much support language was needed' },
         },
         required: ['summary', 'learner_did_well', 'one_thing_to_fix'],
+      },
+    },
+  ],
+}
+
+// ============================================================
+// Course-specific Gemini Live tool declarations
+// ============================================================
+
+const GIG_TOOLS = {
+  functionDeclarations: [
+    {
+      name: 'log_attempt',
+      behavior: 'BLOCKING',
+      description: 'Silently log each time the learner tries to say an English word or sentence (review, new, roleplay, or check). Never mention this to the learner.',
+      parameters: {
+        type: 'OBJECT',
+        properties: {
+          item: { type: 'STRING', description: 'The English word or sentence being practised, as taught' },
+          kind: { type: 'STRING', enum: ['core_word', 'job_word', 'sentence'] },
+          step: { type: 'STRING', enum: ['review', 'new', 'roleplay', 'check'] },
+          learner_said: { type: 'STRING', description: 'What you heard from the learner' },
+          result: { type: 'STRING', enum: ['clear', 'understandable', 'needs_practice'] },
+          issue: { type: 'STRING', enum: ['none', 'missing_word', 'wrong_word', 'sound', 'stress', 'too_quiet', 'unclear_audio'] },
+          sound_note: { type: 'STRING', description: 'For sound or stress issues: word and what was heard' },
+          tries: { type: 'INTEGER', description: 'How many tries it took' },
+        },
+        required: ['item', 'kind', 'step', 'result'],
+      },
+    },
+    {
+      name: 'end_session',
+      behavior: 'BLOCKING',
+      description: 'End the lesson after the goodbye, or as soon as the learner asks to stop.',
+      parameters: {
+        type: 'OBJECT',
+        properties: {
+          reason: { type: 'STRING', enum: ['finished', 'learner_stopped', 'time_limit_reached', 'user_requested'] },
+          mastered: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Words and sentences said clearly or understandably from memory' },
+          to_review: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Words and sentences that still need practice' },
+          sounds_to_practise: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Sound patterns needing extra practice' },
+          extra_requested: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Extra English sentences asked by the learner' },
+          sentence_for_today: { type: 'STRING', description: 'The one sentence to use at work today' },
+          learner_did_well: { type: 'STRING', description: 'One positive thing the learner did' },
+          one_thing_to_fix: { type: 'STRING', description: 'One focus point for the next session' },
+          summary: { type: 'STRING', description: 'One or two short plain sentences summarizing the session' },
+        },
+        required: ['reason', 'mastered', 'to_review'],
+      },
+    },
+  ],
+}
+
+const LOG_ERROR_DECLARATION = LOG_ERROR_TOOL.functionDeclarations.find((f) => f.name === 'log_error')
+
+const GRAD_TOOLS = {
+  functionDeclarations: [
+    LOG_ERROR_DECLARATION,
+    {
+      name: 'end_session',
+      behavior: 'BLOCKING',
+      description: 'Call once at the end of the lesson, after the round-up, or when the learner asks to stop.',
+      parameters: {
+        type: 'OBJECT',
+        properties: {
+          reason: { type: 'STRING', enum: ['finished', 'learner_stopped', 'time_limit_reached', 'user_requested'] },
+          items_done: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Codes of completed items from today' },
+          task_completed: { type: 'BOOLEAN', description: 'True if the learner completed the main task' },
+          scores: {
+            type: 'OBJECT',
+            description: 'Scores 1-5 for the last full attempt at this level',
+            properties: {
+              content: { type: 'INTEGER' },
+              structure: { type: 'INTEGER' },
+              fluency: { type: 'INTEGER' },
+              accuracy: { type: 'INTEGER' },
+            },
+            required: ['content', 'structure', 'fluency', 'accuracy'],
+          },
+          learner_did_well: { type: 'STRING', description: 'One specific thing done well, quoting their words' },
+          one_thing_to_fix: { type: 'STRING', description: 'The single most useful thing to practise next' },
+          to_review: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Up to 3 corrected sentences to repeat next session' },
+          key_errors: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Main errors as "said -> correct"' },
+          english_comprehension: { type: 'STRING', enum: ['struggled', 'ok', 'strong'] },
+          local_language_reliance: { type: 'STRING', enum: ['high', 'medium', 'low'] },
+          summary: { type: 'STRING', description: 'Two or three lines summarizing the lesson' },
+        },
+        required: ['reason', 'items_done', 'task_completed', 'scores', 'english_comprehension', 'local_language_reliance', 'summary'],
       },
     },
   ],
@@ -131,4 +221,6 @@ module.exports = {
   ERROR_TYPES,
   ERROR_CATEGORIES,
   LOG_ERROR_TOOL,
+  GIG_TOOLS,
+  GRAD_TOOLS,
 }

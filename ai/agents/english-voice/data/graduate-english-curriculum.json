@@ -1,0 +1,3136 @@
+{
+  "_howToEdit": [
+    "This file is the whole graduate English curriculum. The app reads it; the tutor prompt for each lesson is built from it.",
+    "Edit text between the quotes only. Keep every comma, bracket and quote mark.",
+    "Words in {curly brackets} are filled from the learner's CV: {name}, {degree}, {college}, {project}, {internship}, {skill}, {achievement}, {gap}, {role}, {sector}. Use only these.",
+    "Do not change any \"key\" value: learners' progress is saved by key. To add a unit, question, role or situation, copy one and give it a new key.",
+    "An interview question lists in \"needs\" the CV facts it uses. It is only asked when the CV has them.",
+    "Move-up rules count items done at the learner's level. A count is capped at what the learner's CV makes available, so a thin CV never blocks moving up.",
+    "After editing, run: npm run check:curriculum  (it checks this file and the gig worker file, and lists any mistake with its place)."
+  ],
+  "levels": {
+    "basic": {
+      "name": "Basic",
+      "cefr": "A2",
+      "learner": "Understands simple English; answers in words or short phrases.",
+      "speed": "basic",
+      "moveUp": {
+        "mastered": {
+          "interview": 10,
+          "meetings": 4,
+          "roles": 2
+        },
+        "minReadiness": {}
+      }
+    },
+    "intermediate": {
+      "name": "Intermediate",
+      "cefr": "B1-B2",
+      "learner": "Can talk, but answers are short, loose or full of pauses.",
+      "speed": "intermediate",
+      "moveUp": {
+        "mastered": {
+          "interview": 8,
+          "presentations": 4,
+          "meetings": 4,
+          "roles": 2
+        },
+        "minReadiness": {
+          "interview": 60
+        }
+      }
+    },
+    "advanced": {
+      "name": "Advanced",
+      "cefr": "C1",
+      "learner": "Fluent; aiming for competitive roles or client work.",
+      "speed": "advanced",
+      "moveUp": null
+    }
+  },
+  "rotation": {
+    "basic": [
+      "interview",
+      "workplace",
+      "meetings",
+      "roles"
+    ],
+    "intermediate": [
+      "interview",
+      "meetings",
+      "presentations",
+      "roles",
+      "workplace"
+    ],
+    "advanced": [
+      "interview",
+      "presentations",
+      "meetings",
+      "roles",
+      "workplace"
+    ]
+  },
+  "scoring": {
+    "weights": {
+      "content": 0.3,
+      "structure": 0.25,
+      "fluency": 0.25,
+      "accuracy": 0.2
+    },
+    "lessonsCounted": 5,
+    "masteryScore": 3.5,
+    "anchors": {
+      "content": "1 = off-topic or empty; 3 = answers the question with one relevant detail; 5 = specific, relevant, with evidence from their own experience",
+      "structure": "1 = no order; 3 = a clear start and end; 5 = clear shape (e.g. STAR or point-reason-example) with linking words",
+      "fluency": "1 = long pauses, many restarts; 3 = some pauses and fillers but keeps going; 5 = smooth, natural pace, few fillers",
+      "accuracy": "1 = errors block meaning; 3 = errors but always understood; 5 = few errors, none that matter"
+    }
+  },
+  "defaultTarget": {
+    "sector": "cx",
+    "role": "voice_support"
+  },
+  "fillers": [
+    "umm",
+    "um",
+    "uh",
+    "basically",
+    "actually",
+    "you know",
+    "what happens is",
+    "kind of",
+    "i mean"
+  ],
+  "interview": [
+    {
+      "key": "tell_me_basic",
+      "levels": [
+        "basic"
+      ],
+      "kind": "core",
+      "q": "Tell me about yourself.",
+      "shape": "3 to 5 short sentences: your name and degree, one project or internship, the role you want.",
+      "needs": [
+        "degree"
+      ]
+    },
+    {
+      "key": "education",
+      "levels": [
+        "basic"
+      ],
+      "kind": "core",
+      "q": "Tell me about your {degree} from {college}.",
+      "shape": "What you studied, one subject you liked, and why.",
+      "needs": [
+        "degree",
+        "college"
+      ]
+    },
+    {
+      "key": "project_basic",
+      "levels": [
+        "basic"
+      ],
+      "kind": "core",
+      "q": "What did you do in your project, {project}?",
+      "shape": "What the project was, what you did, one thing you learned.",
+      "needs": [
+        "project"
+      ]
+    },
+    {
+      "key": "strengths",
+      "levels": [
+        "basic"
+      ],
+      "kind": "core",
+      "q": "What are your strengths?",
+      "shape": "One strength and one example from your studies or work.",
+      "needs": []
+    },
+    {
+      "key": "weakness",
+      "levels": [
+        "basic"
+      ],
+      "kind": "core",
+      "q": "What is one weakness you are working on?",
+      "shape": "A real, small weakness and what you are doing about it.",
+      "needs": []
+    },
+    {
+      "key": "why_role",
+      "levels": [
+        "basic"
+      ],
+      "kind": "core",
+      "q": "Why do you want to work as a {role}?",
+      "shape": "One reason about the work, one reason about you.",
+      "needs": [
+        "role"
+      ]
+    },
+    {
+      "key": "why_company",
+      "levels": [
+        "basic"
+      ],
+      "kind": "core",
+      "q": "Why do you want to join our company?",
+      "shape": "One thing about the company, one thing about you.",
+      "needs": []
+    },
+    {
+      "key": "skills_for_job",
+      "levels": [
+        "basic"
+      ],
+      "kind": "core",
+      "q": "Which skills do you have for this job?",
+      "shape": "Two skills, one example each.",
+      "needs": []
+    },
+    {
+      "key": "shifts_relocation",
+      "levels": [
+        "basic"
+      ],
+      "kind": "core",
+      "q": "Are you ready to work in shifts or move to another city?",
+      "shape": "An honest answer and a short reason.",
+      "needs": []
+    },
+    {
+      "key": "joining",
+      "levels": [
+        "basic"
+      ],
+      "kind": "core",
+      "q": "When can you join?",
+      "shape": "A clear date or notice period, said politely.",
+      "needs": []
+    },
+    {
+      "key": "your_questions_basic",
+      "levels": [
+        "basic"
+      ],
+      "kind": "core",
+      "q": "Do you have any questions for us?",
+      "shape": "One polite question about training or the team.",
+      "needs": []
+    },
+    {
+      "key": "walk_through_cv",
+      "levels": [
+        "intermediate"
+      ],
+      "kind": "cv",
+      "q": "Walk me through your CV.",
+      "shape": "About 1 minute: education, then internship or project, then skills, then the role you want. Use linking words.",
+      "needs": [
+        "degree"
+      ]
+    },
+    {
+      "key": "project_simple",
+      "levels": [
+        "intermediate"
+      ],
+      "kind": "cv",
+      "q": "Explain your project, {project}, to someone who is not technical.",
+      "shape": "Problem, what you built, your part, the result. No jargon.",
+      "needs": [
+        "project"
+      ]
+    },
+    {
+      "key": "internship_learning",
+      "levels": [
+        "intermediate"
+      ],
+      "kind": "cv",
+      "q": "What did you learn in your internship at {internship}?",
+      "shape": "STAR: the situation, your task, what you did, the result and what you learned.",
+      "needs": [
+        "internship"
+      ]
+    },
+    {
+      "key": "teamwork",
+      "levels": [
+        "intermediate"
+      ],
+      "kind": "behavioural",
+      "q": "Tell me about a time you worked in a team.",
+      "shape": "STAR, with your own part made clear.",
+      "needs": []
+    },
+    {
+      "key": "conflict",
+      "levels": [
+        "intermediate"
+      ],
+      "kind": "behavioural",
+      "q": "Tell me about a disagreement with a teammate. How did you handle it?",
+      "shape": "STAR. Stay fair to the other person; show what you did to resolve it.",
+      "needs": []
+    },
+    {
+      "key": "failure",
+      "levels": [
+        "intermediate"
+      ],
+      "kind": "behavioural",
+      "q": "Tell me about a time something went wrong.",
+      "shape": "STAR, then what you learned and do differently now.",
+      "needs": []
+    },
+    {
+      "key": "pressure",
+      "levels": [
+        "intermediate"
+      ],
+      "kind": "behavioural",
+      "q": "How do you handle deadlines and pressure?",
+      "shape": "Your method, then one real example.",
+      "needs": []
+    },
+    {
+      "key": "achievement",
+      "levels": [
+        "intermediate"
+      ],
+      "kind": "cv",
+      "q": "Tell me about {achievement}.",
+      "shape": "STAR, ending with the result.",
+      "needs": [
+        "achievement"
+      ]
+    },
+    {
+      "key": "skill_proof",
+      "levels": [
+        "intermediate"
+      ],
+      "kind": "cv",
+      "q": "You have listed {skill}. How have you used it?",
+      "shape": "Where you used it, what you did with it, the result.",
+      "needs": [
+        "skill"
+      ]
+    },
+    {
+      "key": "why_hire_fresher",
+      "levels": [
+        "intermediate"
+      ],
+      "kind": "hr",
+      "q": "Why should we hire you over other freshers?",
+      "shape": "Three points: a skill, a proof from your CV, an attitude. Link them.",
+      "needs": []
+    },
+    {
+      "key": "three_years",
+      "levels": [
+        "intermediate"
+      ],
+      "kind": "hr",
+      "q": "Where do you see yourself in three years?",
+      "shape": "Growth in this role, a skill you want to build, how it helps the company.",
+      "needs": []
+    },
+    {
+      "key": "first_week",
+      "levels": [
+        "intermediate"
+      ],
+      "kind": "role",
+      "q": "What would you do in your first week as a {role}?",
+      "shape": "Learn, meet, deliver one small thing. If unsure, say how you would find out.",
+      "needs": [
+        "role"
+      ]
+    },
+    {
+      "key": "group_discussion",
+      "levels": [
+        "intermediate"
+      ],
+      "kind": "gd",
+      "q": "Group discussion: in 45 seconds, give your view on \"Should freshers work from the office?\"",
+      "shape": "Your view, two reasons, then invite others in.",
+      "needs": []
+    },
+    {
+      "key": "project_critique",
+      "levels": [
+        "advanced"
+      ],
+      "kind": "cv",
+      "q": "Your CV says {project}. What would you do differently now?",
+      "shape": "An honest weakness, a specific change, why it is better.",
+      "needs": [
+        "project"
+      ]
+    },
+    {
+      "key": "gap_explain",
+      "levels": [
+        "advanced"
+      ],
+      "kind": "cv",
+      "q": "I see a gap: {gap}. What were you doing?",
+      "shape": "Brief and honest, what you did or learned, then back to why you are ready now.",
+      "needs": [
+        "gap"
+      ]
+    },
+    {
+      "key": "estimate",
+      "levels": [
+        "advanced"
+      ],
+      "kind": "case",
+      "q": "Estimate how many cups of tea are sold in your city in a day. Talk me through it.",
+      "shape": "Clarify, break it into parts, say your assumptions aloud, give a number, check it makes sense.",
+      "needs": []
+    },
+    {
+      "key": "business_case",
+      "levels": [
+        "advanced"
+      ],
+      "kind": "case",
+      "q": "Complaints rose 30% in a month at a company in {sector}. What would you look at first?",
+      "shape": "Clarify, 2 or 3 likely causes, the data you would check, a first recommendation.",
+      "needs": [
+        "sector"
+      ]
+    },
+    {
+      "key": "pitch_one_minute",
+      "levels": [
+        "advanced"
+      ],
+      "kind": "hr",
+      "q": "In one minute, why should we pick you for {role}?",
+      "shape": "Answer first, three proofs from your CV, a strong close.",
+      "needs": [
+        "role"
+      ]
+    },
+    {
+      "key": "salary",
+      "levels": [
+        "advanced"
+      ],
+      "kind": "hr",
+      "q": "What are your salary expectations?",
+      "shape": "A researched range, flexible, value first.",
+      "needs": []
+    },
+    {
+      "key": "offer_negotiation",
+      "levels": [
+        "advanced"
+      ],
+      "kind": "hr",
+      "q": "We can offer less than you expected. What do you say?",
+      "shape": "Thank them, restate your value, ask about the review cycle or growth, stay polite.",
+      "needs": []
+    },
+    {
+      "key": "lead_without_authority",
+      "levels": [
+        "advanced"
+      ],
+      "kind": "behavioural",
+      "q": "Tell me about a time you led without having authority.",
+      "shape": "STAR, showing how you influenced people.",
+      "needs": []
+    },
+    {
+      "key": "pressure_followup",
+      "levels": [
+        "advanced"
+      ],
+      "kind": "pressure",
+      "q": "That answer was weak. Convince me again.",
+      "shape": "Stay calm, do not argue, give a sharper example in fewer words.",
+      "needs": []
+    },
+    {
+      "key": "ethics",
+      "levels": [
+        "advanced"
+      ],
+      "kind": "behavioural",
+      "q": "Tell me about a time you had to make an ethical choice.",
+      "shape": "STAR, with the reason for your choice.",
+      "needs": []
+    },
+    {
+      "key": "your_questions_advanced",
+      "levels": [
+        "advanced"
+      ],
+      "kind": "hr",
+      "q": "What questions do you have for the panel?",
+      "shape": "Two thoughtful questions: success in the first 90 days, and how the team works.",
+      "needs": []
+    }
+  ],
+  "workplace": {
+    "basic": [
+      {
+        "key": "first_day",
+        "title": "First-day introductions",
+        "aiPlays": "a new teammate",
+        "scenario": "Your first day. A teammate comes to your desk.",
+        "phrases": [
+          "Hi, I'm {name}. I've joined as a {role}.",
+          "Nice to meet you.",
+          "Which team are you in?"
+        ]
+      },
+      {
+        "key": "asking_help",
+        "title": "Asking for help",
+        "aiPlays": "a senior colleague",
+        "scenario": "You are stuck on a task and ask a senior for help.",
+        "phrases": [
+          "Could you help me with this?",
+          "Sorry, I didn't understand. Could you show me once?",
+          "Thank you, that really helps."
+        ]
+      },
+      {
+        "key": "late_leave",
+        "title": "Informing about being late or on leave",
+        "aiPlays": "your manager, on the phone",
+        "scenario": "You call your manager in the morning.",
+        "phrases": [
+          "I'll be 20 minutes late because of traffic.",
+          "I'm not well today. Can I take leave?",
+          "I'll finish the work by evening."
+        ]
+      },
+      {
+        "key": "instructions",
+        "title": "Following instructions",
+        "aiPlays": "your manager",
+        "scenario": "Your manager gives you a task.",
+        "phrases": [
+          "So I should send it by 5 pm?",
+          "Which file should I use?",
+          "OK, I'll start now."
+        ]
+      },
+      {
+        "key": "small_talk",
+        "title": "Lunch small talk",
+        "aiPlays": "a colleague",
+        "scenario": "Lunch break with a colleague.",
+        "phrases": [
+          "How was your weekend?",
+          "Where are you from?",
+          "Shall we have lunch together tomorrow?"
+        ]
+      },
+      {
+        "key": "office_phone",
+        "title": "Answering the office phone",
+        "aiPlays": "a caller",
+        "scenario": "The phone on your team desk rings.",
+        "phrases": [
+          "Good morning, this is {name}. How can I help?",
+          "May I know who's calling?",
+          "I'll ask him to call you back."
+        ]
+      }
+    ],
+    "intermediate": [
+      {
+        "key": "quick_update",
+        "title": "Quick update to the manager",
+        "aiPlays": "your manager",
+        "scenario": "Your manager stops by and asks how the task is going.",
+        "phrases": [
+          "I've finished the first part.",
+          "The rest will be done by Friday.",
+          "I need one input from the finance team."
+        ]
+      },
+      {
+        "key": "clarify_task",
+        "title": "Clarifying a vague task",
+        "aiPlays": "your manager",
+        "scenario": "You get a task with few details.",
+        "phrases": [
+          "Just to confirm, you need it in Excel, right?",
+          "What's the deadline?",
+          "Who should I send it to?"
+        ]
+      },
+      {
+        "key": "receive_feedback",
+        "title": "Taking feedback",
+        "aiPlays": "your manager",
+        "scenario": "Your manager points out mistakes in your work.",
+        "phrases": [
+          "Thanks for pointing that out.",
+          "Could you give me an example?",
+          "I'll fix it and share it again today."
+        ]
+      },
+      {
+        "key": "own_mistake",
+        "title": "Owning a mistake",
+        "aiPlays": "your manager",
+        "scenario": "You sent a report with a wrong number.",
+        "phrases": [
+          "I made a mistake in the report.",
+          "I've corrected it and sent the new version.",
+          "I've added a check so it won't happen again."
+        ]
+      },
+      {
+        "key": "ask_senior_time",
+        "title": "Asking a senior for time or approval",
+        "aiPlays": "a senior manager",
+        "scenario": "You need a senior to approve something.",
+        "phrases": [
+          "Do you have five minutes today?",
+          "I need your approval for this purchase.",
+          "Here is a one-line summary."
+        ]
+      },
+      {
+        "key": "say_no_politely",
+        "title": "Saying no to extra work politely",
+        "aiPlays": "a colleague from another team",
+        "scenario": "A colleague asks you to take on urgent work.",
+        "phrases": [
+          "I'm working on the client report right now.",
+          "Can I take this up tomorrow morning?",
+          "Or I can check with my manager."
+        ]
+      }
+    ],
+    "advanced": [
+      {
+        "key": "give_feedback",
+        "title": "Giving feedback to a peer",
+        "aiPlays": "a teammate",
+        "scenario": "A teammate asks what you thought of their work.",
+        "phrases": [
+          "I liked how you...",
+          "One thing that could make it stronger is...",
+          "Would it help if I shared an example?"
+        ]
+      },
+      {
+        "key": "difficult_conversation",
+        "title": "A difficult conversation",
+        "aiPlays": "a teammate",
+        "scenario": "A teammate presented your work as their own.",
+        "phrases": [
+          "I'd like to talk about yesterday's meeting.",
+          "Here's how it looked from my side.",
+          "How can we share credit fairly next time?"
+        ]
+      },
+      {
+        "key": "manage_up",
+        "title": "Managing up with options",
+        "aiPlays": "your manager",
+        "scenario": "You need a decision from your manager.",
+        "phrases": [
+          "I see two options.",
+          "I recommend B, because...",
+          "Can we decide by Thursday?"
+        ]
+      },
+      {
+        "key": "networking",
+        "title": "Networking with a senior leader",
+        "aiPlays": "a senior leader at a company event",
+        "scenario": "You meet a senior leader at an event.",
+        "phrases": [
+          "I work on the analytics team.",
+          "I'd love to learn how your team uses data.",
+          "Could I follow up with a short note?"
+        ]
+      },
+      {
+        "key": "cross_culture_talk",
+        "title": "Small talk with US or UK colleagues",
+        "aiPlays": "a colleague from the US",
+        "scenario": "A video call starts early and you chat.",
+        "phrases": [
+          "How has your week been?",
+          "I was wondering if you could...",
+          "Would you mind sharing that link?"
+        ]
+      },
+      {
+        "key": "appraisal",
+        "title": "Self-appraisal conversation",
+        "aiPlays": "your manager",
+        "scenario": "Your quarterly review.",
+        "phrases": [
+          "This quarter I delivered...",
+          "The impact was...",
+          "Next, I want to grow in..."
+        ]
+      }
+    ]
+  },
+  "meetings": {
+    "basic": [
+      {
+        "key": "standup",
+        "title": "Daily stand-up",
+        "aiPlays": "the team lead",
+        "scenario": "The daily 10-minute stand-up.",
+        "phrases": [
+          "Yesterday I finished...",
+          "Today I'll...",
+          "I'm stuck on... I need help from..."
+        ]
+      },
+      {
+        "key": "online_basics",
+        "title": "Online meeting basics",
+        "aiPlays": "a colleague on a video call",
+        "scenario": "A video call with sound and network problems.",
+        "phrases": [
+          "Can you hear me?",
+          "You're on mute.",
+          "My network is weak. I'll rejoin.",
+          "Can you share your screen?"
+        ]
+      },
+      {
+        "key": "one_to_one_basic",
+        "title": "First one-to-one with the manager",
+        "aiPlays": "your manager",
+        "scenario": "Your first one-to-one meeting.",
+        "phrases": [
+          "I'm learning the reporting tool.",
+          "What should I focus on this month?",
+          "Thank you for your time."
+        ]
+      },
+      {
+        "key": "confirm_task",
+        "title": "Confirming your task at the end",
+        "aiPlays": "the team lead",
+        "scenario": "The meeting is ending and you were given a task.",
+        "phrases": [
+          "So I'll send the report by 5 pm. Is that right?",
+          "Should I copy anyone on the email?"
+        ]
+      },
+      {
+        "key": "repeat_and_ask",
+        "title": "Asking for a repeat and asking a question",
+        "aiPlays": "a senior colleague",
+        "scenario": "You missed something in a meeting.",
+        "phrases": [
+          "Sorry, could you say that again?",
+          "I have a question about the deadline.",
+          "I agree. That works for me."
+        ]
+      }
+    ],
+    "intermediate": [
+      {
+        "key": "team_status",
+        "title": "Weekly team meeting: structured status",
+        "aiPlays": "the team lead",
+        "scenario": "Your turn to update the team.",
+        "phrases": [
+          "This week I completed...",
+          "Next, I'll...",
+          "One risk is...",
+          "I need help with..."
+        ]
+      },
+      {
+        "key": "agree_disagree",
+        "title": "Agreeing and disagreeing politely",
+        "aiPlays": "a teammate",
+        "scenario": "A teammate suggests a plan you partly disagree with.",
+        "phrases": [
+          "I see your point, but...",
+          "I agree, and I'd add...",
+          "I'm not sure that will work, because..."
+        ]
+      },
+      {
+        "key": "interrupt_suggest",
+        "title": "Interrupting and suggesting",
+        "aiPlays": "two teammates",
+        "scenario": "A discussion is going in circles.",
+        "phrases": [
+          "Sorry to cut in...",
+          "What if we...?",
+          "Can I suggest something?"
+        ]
+      },
+      {
+        "key": "client_status",
+        "title": "Client status call",
+        "aiPlays": "a client",
+        "scenario": "A weekly call with a client.",
+        "phrases": [
+          "We're on track for Friday.",
+          "Let me check and get back to you by tomorrow.",
+          "Just to confirm, you mean...?"
+        ]
+      },
+      {
+        "key": "raise_risk",
+        "title": "Raising a risk early",
+        "aiPlays": "your manager",
+        "scenario": "You think the team may miss a deadline.",
+        "phrases": [
+          "There's a chance we'll miss Friday because...",
+          "To avoid that, we need...",
+          "Can we decide today?"
+        ]
+      },
+      {
+        "key": "recap",
+        "title": "Recapping action items",
+        "aiPlays": "the team",
+        "scenario": "You close the meeting.",
+        "phrases": [
+          "To recap...",
+          "Priya will..., and I will..., by Thursday.",
+          "I'll send a summary email."
+        ]
+      }
+    ],
+    "advanced": [
+      {
+        "key": "chair",
+        "title": "Chairing a meeting",
+        "aiPlays": "four team members",
+        "scenario": "You run the weekly meeting.",
+        "phrases": [
+          "Let's start. We have three items.",
+          "Let's park that and come back to it.",
+          "Priya, what do you think?",
+          "We have five minutes left."
+        ]
+      },
+      {
+        "key": "negotiate_scope",
+        "title": "Negotiating scope and timelines",
+        "aiPlays": "a project manager",
+        "scenario": "You are asked to deliver too much too soon.",
+        "phrases": [
+          "If we drop X, we can deliver Y by...",
+          "What matters most for the client?",
+          "Can we agree on that today?"
+        ]
+      },
+      {
+        "key": "pushback_conflict",
+        "title": "Handling pushback and conflict",
+        "aiPlays": "a senior stakeholder",
+        "scenario": "A stakeholder strongly disagrees with your team.",
+        "phrases": [
+          "I understand the concern.",
+          "Let's look at the data together.",
+          "Where do we agree?"
+        ]
+      },
+      {
+        "key": "persuade",
+        "title": "Persuading stakeholders",
+        "aiPlays": "two department heads",
+        "scenario": "You need two heads to support a change.",
+        "phrases": [
+          "I recommend... for three reasons.",
+          "The cost of not doing it is...",
+          "What would you need to say yes?"
+        ]
+      },
+      {
+        "key": "escalation_call",
+        "title": "Client escalation call",
+        "aiPlays": "an angry client",
+        "scenario": "A client is upset about a failure.",
+        "phrases": [
+          "I'm sorry for the impact.",
+          "Here's what happened, what we've fixed, and the timeline.",
+          "I'll update you every day until it's closed."
+        ]
+      },
+      {
+        "key": "cross_cultural_call",
+        "title": "Cross-cultural client call",
+        "aiPlays": "a client from the UK",
+        "scenario": "A first call with a new client abroad.",
+        "phrases": [
+          "I was wondering if we could...",
+          "Could you help me understand...?",
+          "I'll get back to you by Friday."
+        ]
+      },
+      {
+        "key": "close_meeting",
+        "title": "Closing with decisions, owners and dates",
+        "aiPlays": "the team and a client",
+        "scenario": "You close a long meeting.",
+        "phrases": [
+          "Let's confirm the decisions.",
+          "Who owns this, and by when?",
+          "I'll send the summary in an hour."
+        ]
+      }
+    ]
+  },
+  "presentations": {
+    "topics": {
+      "intermediate": "your project, {project}",
+      "advanced": "a recommendation to improve one thing at a company in {sector}"
+    },
+    "roundsSeconds": [
+      90,
+      60,
+      45
+    ],
+    "intermediate": [
+      {
+        "key": "opening_agenda",
+        "title": "Opening and agenda",
+        "technique": "A clear start: greet, topic, why it matters, a 3-point agenda.",
+        "task": "Open a short talk on {topic}.",
+        "phrases": [
+          "Good morning, everyone.",
+          "Today I'll talk about...",
+          "I'll cover three things."
+        ]
+      },
+      {
+        "key": "signposting",
+        "title": "Linking between points",
+        "technique": "Signposts tell listeners where they are.",
+        "task": "Move through the three points of your talk on {topic}.",
+        "phrases": [
+          "First...",
+          "Moving on to...",
+          "This brings me to..."
+        ]
+      },
+      {
+        "key": "explain_chart",
+        "title": "Explaining a chart",
+        "technique": "Say what the chart shows, the main change, and why it matters.",
+        "task": "The tutor describes a simple chart in words; present it.",
+        "phrases": [
+          "This graph shows...",
+          "As you can see...",
+          "Sales rose by 20%.",
+          "It fell slightly in June."
+        ]
+      },
+      {
+        "key": "main_point",
+        "title": "The main point",
+        "technique": "Problem, what you did, the result.",
+        "task": "Present the most important part of {topic}.",
+        "phrases": [
+          "The problem was...",
+          "What we did was...",
+          "As a result..."
+        ]
+      },
+      {
+        "key": "summary_close",
+        "title": "Summary and close",
+        "technique": "End with the key message and invite questions.",
+        "task": "Close your talk on {topic}.",
+        "phrases": [
+          "To sum up...",
+          "The key takeaway is...",
+          "Thank you. I'm happy to take questions."
+        ]
+      },
+      {
+        "key": "simple_qa",
+        "title": "Simple questions",
+        "technique": "Thank, answer briefly, or promise to follow up.",
+        "task": "Answer two questions about {topic}.",
+        "phrases": [
+          "Good question.",
+          "Could you repeat the question?",
+          "Let me get back to you on that."
+        ]
+      },
+      {
+        "key": "delivery",
+        "title": "Delivery: pace, pauses, stress",
+        "technique": "Pause after key points, stress key words, do not read.",
+        "task": "Give your opening again, focusing on pauses and stress.",
+        "phrases": [
+          "(pause)",
+          "This is the KEY point."
+        ]
+      }
+    ],
+    "advanced": [
+      {
+        "key": "answer_first",
+        "title": "Answer first",
+        "technique": "State the recommendation first, then the reasons.",
+        "task": "Open with your recommendation on {topic}.",
+        "phrases": [
+          "My recommendation is...",
+          "There are three reasons."
+        ]
+      },
+      {
+        "key": "data_story",
+        "title": "Storytelling with data",
+        "technique": "Problem, insight, solution, benefit.",
+        "task": "The tutor gives you three numbers; build a story for {topic}.",
+        "phrases": [
+          "Here is what we found...",
+          "This means...",
+          "So I propose..."
+        ]
+      },
+      {
+        "key": "audience_fit",
+        "title": "Fitting the audience",
+        "technique": "Same content, framed for a technical team and then for a business head.",
+        "task": "Present {topic} twice, for two audiences.",
+        "phrases": [
+          "For the tech team, the key detail is...",
+          "For the business, this means..."
+        ]
+      },
+      {
+        "key": "tough_questions",
+        "title": "Tough questions",
+        "technique": "Stay calm, bridge back, admit limits honestly.",
+        "task": "Handle hostile or off-topic questions on {topic}.",
+        "phrases": [
+          "That's an important point, and it links to...",
+          "I don't have that figure now; I'll send it today."
+        ]
+      },
+      {
+        "key": "persuasion",
+        "title": "Persuasion techniques",
+        "technique": "Rule of three, contrast, a pause before the key point.",
+        "task": "Make the case for {topic} more persuasive.",
+        "phrases": [
+          "Today we... Tomorrow we...",
+          "Faster, cheaper, safer."
+        ]
+      },
+      {
+        "key": "timing",
+        "title": "Timing on demand",
+        "technique": "The same message in 2 minutes, 1 minute and 30 seconds.",
+        "task": "Pitch {topic} in shrinking time.",
+        "phrases": [
+          "In short...",
+          "The one thing to remember is..."
+        ]
+      },
+      {
+        "key": "virtual_presence",
+        "title": "Online presence",
+        "technique": "Energy in the voice, checking in with the audience.",
+        "task": "Present {topic} on a video call.",
+        "phrases": [
+          "Can everyone see this?",
+          "Let me pause here. Any questions so far?"
+        ]
+      }
+    ]
+  },
+  "sectors": {
+    "it": {
+      "name": "IT and software services",
+      "roles": {
+        "software_trainee": {
+          "name": "Software trainee",
+          "cvSignals": [
+            "software",
+            "developer",
+            "java",
+            "python",
+            "javascript",
+            "react",
+            "node",
+            "coding",
+            "programming",
+            "web development",
+            "computer science",
+            "mca"
+          ],
+          "situations": [
+            {
+              "key": "standup_update",
+              "level": "basic",
+              "title": "Give your daily update",
+              "aiPlays": "the team lead",
+              "phrases": [
+                "Yesterday I fixed the login bug.",
+                "Today I'll write the test cases."
+              ]
+            },
+            {
+              "key": "ask_code_help",
+              "level": "basic",
+              "title": "Ask a senior for help with an error",
+              "aiPlays": "a senior developer",
+              "phrases": [
+                "I'm getting an error when I run this.",
+                "Could you check it with me for five minutes?"
+              ]
+            },
+            {
+              "key": "explain_bug_client",
+              "level": "intermediate",
+              "title": "Explain a bug and its fix to a client",
+              "aiPlays": "a client",
+              "phrases": [
+                "The issue happened because...",
+                "We've fixed it, and it goes live tomorrow."
+              ]
+            },
+            {
+              "key": "code_review",
+              "level": "intermediate",
+              "title": "Respond to code review comments",
+              "aiPlays": "a senior developer",
+              "phrases": [
+                "Good point. I'll change it.",
+                "I did it this way because..., but I'm open to changing it."
+              ]
+            },
+            {
+              "key": "estimate_pushback",
+              "level": "advanced",
+              "title": "Push back on an unrealistic estimate",
+              "aiPlays": "the project manager",
+              "phrases": [
+                "This needs five days, not two.",
+                "If we need it by Friday, we could drop..."
+              ]
+            },
+            {
+              "key": "demo_feature",
+              "level": "advanced",
+              "title": "Demo a feature and handle questions",
+              "aiPlays": "a client",
+              "phrases": [
+                "Let me show you how it works.",
+                "That's a great suggestion. I'll note it for the next release."
+              ]
+            }
+          ]
+        },
+        "qa_tester": {
+          "name": "QA tester",
+          "cvSignals": [
+            "testing",
+            "qa",
+            "quality assurance",
+            "selenium",
+            "manual testing",
+            "test cases",
+            "automation testing",
+            "jira"
+          ],
+          "situations": [
+            {
+              "key": "report_bug",
+              "level": "basic",
+              "title": "Report a bug to a developer",
+              "aiPlays": "a developer",
+              "phrases": [
+                "I found a bug on the payment page.",
+                "Open the app, add an item, then click pay."
+              ]
+            },
+            {
+              "key": "ask_what_to_test",
+              "level": "basic",
+              "title": "Ask what to test",
+              "aiPlays": "the QA lead",
+              "phrases": [
+                "Which module should I test today?",
+                "Is there a test plan for this?"
+              ]
+            },
+            {
+              "key": "not_a_bug",
+              "level": "intermediate",
+              "title": "A developer says it isn't a bug",
+              "aiPlays": "a developer",
+              "phrases": [
+                "I understand, but the requirement says...",
+                "Could we check with the product owner?"
+              ]
+            },
+            {
+              "key": "test_status",
+              "level": "intermediate",
+              "title": "Give test status before a release",
+              "aiPlays": "your manager",
+              "phrases": [
+                "We've run 120 of 150 test cases.",
+                "Two critical bugs are still open."
+              ]
+            },
+            {
+              "key": "release_risk",
+              "level": "advanced",
+              "title": "Advise against releasing with open bugs",
+              "aiPlays": "the project manager",
+              "phrases": [
+                "I'd recommend we don't release today, because...",
+                "If we must, here's how we reduce the risk."
+              ]
+            },
+            {
+              "key": "client_uat",
+              "level": "advanced",
+              "title": "Walk a client through acceptance testing",
+              "aiPlays": "a client",
+              "phrases": [
+                "Please try these three flows today.",
+                "Tell me anything that doesn't match your process."
+              ]
+            }
+          ]
+        },
+        "it_support": {
+          "name": "IT support",
+          "cvSignals": [
+            "it support",
+            "helpdesk",
+            "desktop support",
+            "networking",
+            "hardware",
+            "troubleshooting",
+            "ccna",
+            "system administration"
+          ],
+          "situations": [
+            {
+              "key": "take_problem",
+              "level": "basic",
+              "title": "Take a laptop problem from an employee",
+              "aiPlays": "an employee",
+              "phrases": [
+                "Hello, IT support. How can I help you?",
+                "Can you restart it once and tell me what happens?"
+              ]
+            },
+            {
+              "key": "remote_access",
+              "level": "basic",
+              "title": "Ask for remote access",
+              "aiPlays": "an employee",
+              "phrases": [
+                "Can I connect to your laptop remotely?",
+                "Please read out the code on your screen."
+              ]
+            },
+            {
+              "key": "verify_identity",
+              "level": "intermediate",
+              "title": "Explain why a reset needs verification",
+              "aiPlays": "an impatient employee",
+              "phrases": [
+                "I understand it's urgent.",
+                "For security, I need to verify your ID first."
+              ]
+            },
+            {
+              "key": "ticket_update",
+              "level": "intermediate",
+              "title": "Update a manager on a pending ticket",
+              "aiPlays": "a manager",
+              "phrases": [
+                "The ticket is with the network team. I'll update you by 3 pm.",
+                "I've marked it high priority."
+              ]
+            },
+            {
+              "key": "outage",
+              "level": "advanced",
+              "title": "Explain an outage and the recovery plan",
+              "aiPlays": "a department head",
+              "phrases": [
+                "Email has been down for the whole office since 10 am.",
+                "We expect it back by 1 pm. I'll update you every 30 minutes."
+              ]
+            },
+            {
+              "key": "vendor_push",
+              "level": "advanced",
+              "title": "Push a vendor for faster support",
+              "aiPlays": "a vendor",
+              "phrases": [
+                "This is affecting 200 users.",
+                "We need an engineer on site today."
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "cx": {
+      "name": "Customer experience and BPO",
+      "roles": {
+        "voice_support": {
+          "name": "Voice support",
+          "cvSignals": [
+            "customer service",
+            "customer support",
+            "call centre",
+            "call center",
+            "bpo",
+            "voice process",
+            "telecalling"
+          ],
+          "situations": [
+            {
+              "key": "open_close_call",
+              "level": "basic",
+              "title": "Open and close a support call",
+              "aiPlays": "a customer",
+              "phrases": [
+                "Thank you for calling. My name is {name}. How may I help you?",
+                "Is there anything else I can help you with?"
+              ]
+            },
+            {
+              "key": "hold",
+              "level": "basic",
+              "title": "Put a customer on hold",
+              "aiPlays": "a customer",
+              "phrases": [
+                "May I put you on hold for two minutes?",
+                "Thank you for holding."
+              ]
+            },
+            {
+              "key": "complaint",
+              "level": "intermediate",
+              "title": "Handle a delivery complaint",
+              "aiPlays": "an angry customer",
+              "phrases": [
+                "I'm sorry for the trouble. Let me check that for you.",
+                "I've raised a request. You'll get an update in 24 hours."
+              ]
+            },
+            {
+              "key": "refund_policy",
+              "level": "intermediate",
+              "title": "Explain a refund policy clearly",
+              "aiPlays": "a customer",
+              "phrases": [
+                "The refund will reach your account in 5 to 7 working days.",
+                "You'll get an SMS when it's processed."
+              ]
+            },
+            {
+              "key": "retention",
+              "level": "advanced",
+              "title": "Keep a customer who wants to cancel",
+              "aiPlays": "a customer who is cancelling",
+              "phrases": [
+                "I understand. May I ask what made you decide?",
+                "Here's an option that may solve that."
+              ]
+            },
+            {
+              "key": "supervisor_escalation",
+              "level": "advanced",
+              "title": "Escalate a hard case to a supervisor",
+              "aiPlays": "your supervisor",
+              "phrases": [
+                "The customer has called four times about...",
+                "I've tried X and Y. I need approval for Z."
+              ]
+            }
+          ]
+        },
+        "chat_support": {
+          "name": "Chat support",
+          "cvSignals": [
+            "chat support",
+            "chat process",
+            "email support",
+            "non-voice",
+            "non voice"
+          ],
+          "situations": [
+            {
+              "key": "chat_lines",
+              "level": "basic",
+              "title": "Say your chat greeting and closing aloud",
+              "aiPlays": "the team lead",
+              "phrases": [
+                "Hi! I'm {name}. How can I help you today?",
+                "Thanks for chatting with us. Have a great day!"
+              ]
+            },
+            {
+              "key": "order_details",
+              "level": "basic",
+              "title": "Ask for order details",
+              "aiPlays": "a customer",
+              "phrases": [
+                "Could you share your order number, please?",
+                "Thanks. Give me a moment to check."
+              ]
+            },
+            {
+              "key": "two_issues",
+              "level": "intermediate",
+              "title": "Handle two issues at once",
+              "aiPlays": "a customer",
+              "phrases": [
+                "Let's sort out the payment first, then the address change."
+              ]
+            },
+            {
+              "key": "tone_feedback",
+              "level": "intermediate",
+              "title": "Discuss feedback on your chat tone",
+              "aiPlays": "a quality analyst",
+              "phrases": [
+                "I see that my reply sounded rude.",
+                "I'll add a softer line next time."
+              ]
+            },
+            {
+              "key": "policy_exception",
+              "level": "advanced",
+              "title": "Ask your lead for a policy exception",
+              "aiPlays": "the team lead",
+              "phrases": [
+                "This customer has a strong case, because...",
+                "I'd suggest a one-time refund."
+              ]
+            },
+            {
+              "key": "complaint_trends",
+              "level": "advanced",
+              "title": "Report complaint trends to your manager",
+              "aiPlays": "your manager",
+              "phrases": [
+                "This week, 40% of chats were about late delivery.",
+                "I suggest we add a delivery-date message."
+              ]
+            }
+          ]
+        },
+        "tech_support": {
+          "name": "Technical support",
+          "cvSignals": [
+            "technical support",
+            "tech support",
+            "l1 support",
+            "router",
+            "broadband"
+          ],
+          "situations": [
+            {
+              "key": "guide_steps",
+              "level": "basic",
+              "title": "Guide a customer through simple steps",
+              "aiPlays": "a customer",
+              "phrases": [
+                "Please switch off the router for 30 seconds.",
+                "Now tell me which lights are on."
+              ]
+            },
+            {
+              "key": "confirm_fix",
+              "level": "basic",
+              "title": "Confirm the problem is fixed",
+              "aiPlays": "a customer",
+              "phrases": [
+                "Is the internet working now?",
+                "Great. I'm glad it's fixed."
+              ]
+            },
+            {
+              "key": "non_tech_customer",
+              "level": "intermediate",
+              "title": "Explain a fix to a non-technical customer",
+              "aiPlays": "an elderly customer",
+              "phrases": [
+                "Don't worry, I'll go step by step.",
+                "Do you see a small button at the back?"
+              ]
+            },
+            {
+              "key": "technician_visit",
+              "level": "intermediate",
+              "title": "Book a technician visit",
+              "aiPlays": "a customer",
+              "phrases": [
+                "I'll book a technician for tomorrow, between 10 and 1."
+              ]
+            },
+            {
+              "key": "third_call",
+              "level": "advanced",
+              "title": "Handle a third call about the same fault",
+              "aiPlays": "an angry customer",
+              "phrases": [
+                "I'm sorry this is your third call.",
+                "I'll own this until it's fixed."
+              ]
+            },
+            {
+              "key": "product_feedback",
+              "level": "advanced",
+              "title": "Report a recurring fault to the product team",
+              "aiPlays": "a product manager",
+              "phrases": [
+                "We're seeing the same error in about 30 calls a day.",
+                "Here are the steps that reproduce it."
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "bfsi": {
+      "name": "Banking, financial services and insurance",
+      "roles": {
+        "relationship_executive": {
+          "name": "Relationship executive",
+          "cvSignals": [
+            "banking",
+            "bank",
+            "relationship",
+            "finance",
+            "mba finance",
+            "bcom",
+            "b.com",
+            "savings"
+          ],
+          "situations": [
+            {
+              "key": "greet_customer",
+              "level": "basic",
+              "title": "Greet a customer at the branch",
+              "aiPlays": "a customer",
+              "phrases": [
+                "Good morning, sir. How may I help you?",
+                "Please have a seat."
+              ]
+            },
+            {
+              "key": "account_documents",
+              "level": "basic",
+              "title": "Explain documents for a new account",
+              "aiPlays": "a customer",
+              "phrases": [
+                "You'll need your Aadhaar, PAN and a photo.",
+                "It takes about 20 minutes."
+              ]
+            },
+            {
+              "key": "explain_kyc",
+              "level": "intermediate",
+              "title": "Explain why KYC is needed",
+              "aiPlays": "a customer",
+              "phrases": [
+                "KYC is required by the RBI to verify your identity.",
+                "Without it, the account may be frozen."
+              ]
+            },
+            {
+              "key": "suggest_fd",
+              "level": "intermediate",
+              "title": "Suggest a fixed deposit",
+              "aiPlays": "a customer",
+              "phrases": [
+                "Since you have extra balance, a fixed deposit could earn you more."
+              ]
+            },
+            {
+              "key": "portfolio_review",
+              "level": "advanced",
+              "title": "Review a client's investments",
+              "aiPlays": "a high-value client",
+              "phrases": [
+                "Based on your goals, I'd suggest moving part of this to..."
+              ]
+            },
+            {
+              "key": "hidden_charges",
+              "level": "advanced",
+              "title": "Handle a complaint about hidden charges",
+              "aiPlays": "an upset client",
+              "phrases": [
+                "Let me show you exactly where this charge comes from.",
+                "I can request a reversal this once."
+              ]
+            }
+          ]
+        },
+        "operations_analyst": {
+          "name": "Operations analyst",
+          "cvSignals": [
+            "operations",
+            "back office",
+            "reconciliation",
+            "mis",
+            "data entry"
+          ],
+          "situations": [
+            {
+              "key": "ask_process",
+              "level": "basic",
+              "title": "Ask about a process step",
+              "aiPlays": "the team lead",
+              "phrases": [
+                "Which report should I check first?",
+                "Where do I save the file?"
+              ]
+            },
+            {
+              "key": "report_done",
+              "level": "basic",
+              "title": "Report a finished task",
+              "aiPlays": "the team lead",
+              "phrases": [
+                "I've checked 200 entries. Five don't match."
+              ]
+            },
+            {
+              "key": "explain_mismatch",
+              "level": "intermediate",
+              "title": "Explain a reconciliation mismatch",
+              "aiPlays": "your manager",
+              "phrases": [
+                "The mismatch is because of a duplicate entry on the 12th.",
+                "I've corrected it and noted it in the log."
+              ]
+            },
+            {
+              "key": "suggest_improvement",
+              "level": "intermediate",
+              "title": "Suggest a process improvement",
+              "aiPlays": "the team lead",
+              "phrases": [
+                "If we use a template, we can save an hour a day."
+              ]
+            },
+            {
+              "key": "auditor_questions",
+              "level": "advanced",
+              "title": "Answer an auditor's questions",
+              "aiPlays": "an auditor",
+              "phrases": [
+                "Here's the control we follow for that.",
+                "I'll share the evidence by tomorrow."
+              ]
+            },
+            {
+              "key": "sla_miss",
+              "level": "advanced",
+              "title": "Explain a missed deadline to an internal client",
+              "aiPlays": "an internal client",
+              "phrases": [
+                "We missed the deadline by two hours, because...",
+                "Here's what we've changed."
+              ]
+            }
+          ]
+        },
+        "insurance_advisor": {
+          "name": "Insurance advisor",
+          "cvSignals": [
+            "insurance",
+            "policy",
+            "claims",
+            "life insurance",
+            "health insurance"
+          ],
+          "situations": [
+            {
+              "key": "introduce_policy",
+              "level": "basic",
+              "title": "Introduce a health policy simply",
+              "aiPlays": "a customer",
+              "phrases": [
+                "This policy covers hospital bills up to 5 lakh rupees."
+              ]
+            },
+            {
+              "key": "ask_needs",
+              "level": "basic",
+              "title": "Ask about the customer's needs",
+              "aiPlays": "a customer",
+              "phrases": [
+                "How many people are in your family?",
+                "Do you have any policy now?"
+              ]
+            },
+            {
+              "key": "too_expensive",
+              "level": "intermediate",
+              "title": "Handle \"it's too expensive\"",
+              "aiPlays": "a customer",
+              "phrases": [
+                "I understand. It's about 30 rupees a day for full cover."
+              ]
+            },
+            {
+              "key": "exclusions",
+              "level": "intermediate",
+              "title": "Explain what isn't covered",
+              "aiPlays": "a customer",
+              "phrases": [
+                "Illnesses you already have are covered after two years."
+              ]
+            },
+            {
+              "key": "claim_rejected",
+              "level": "advanced",
+              "title": "Discuss a rejected claim",
+              "aiPlays": "an upset customer",
+              "phrases": [
+                "I'm sorry. Let me explain the reason and what we can do next."
+              ]
+            },
+            {
+              "key": "renewal_review",
+              "level": "advanced",
+              "title": "Review cover at renewal",
+              "aiPlays": "a client",
+              "phrases": [
+                "Your family has grown, so I'd suggest increasing the cover."
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "sales": {
+      "name": "Sales and marketing",
+      "roles": {
+        "inside_sales": {
+          "name": "Inside sales",
+          "cvSignals": [
+            "sales",
+            "inside sales",
+            "business development",
+            "bde",
+            "lead generation",
+            "crm",
+            "telesales"
+          ],
+          "situations": [
+            {
+              "key": "open_call",
+              "level": "basic",
+              "title": "Open a sales call",
+              "aiPlays": "a prospect",
+              "phrases": [
+                "Hi, this is {name}. Is this a good time to talk?",
+                "I'll take only two minutes."
+              ]
+            },
+            {
+              "key": "book_demo",
+              "level": "basic",
+              "title": "Book a demo",
+              "aiPlays": "a prospect",
+              "phrases": [
+                "Could we set up a 15-minute demo on Thursday?"
+              ]
+            },
+            {
+              "key": "discovery",
+              "level": "intermediate",
+              "title": "Ask discovery questions",
+              "aiPlays": "a prospect",
+              "phrases": [
+                "What are you using now?",
+                "What's the biggest problem with it?"
+              ]
+            },
+            {
+              "key": "send_email_objection",
+              "level": "intermediate",
+              "title": "Handle \"just send me details on email\"",
+              "aiPlays": "a busy prospect",
+              "phrases": [
+                "Sure. So I send the right details, may I ask two quick questions?"
+              ]
+            },
+            {
+              "key": "discount_request",
+              "level": "advanced",
+              "title": "Negotiate a discount request",
+              "aiPlays": "a prospect",
+              "phrases": [
+                "I can't reduce the price, but I can add three months of support."
+              ]
+            },
+            {
+              "key": "close_deal",
+              "level": "advanced",
+              "title": "Close the deal",
+              "aiPlays": "a decision maker",
+              "phrases": [
+                "Shall we go ahead and start on the 1st?"
+              ]
+            }
+          ]
+        },
+        "field_sales": {
+          "name": "Field sales",
+          "cvSignals": [
+            "field sales",
+            "territory",
+            "distributor",
+            "retail sales",
+            "fmcg",
+            "channel sales"
+          ],
+          "situations": [
+            {
+              "key": "meet_retailer",
+              "level": "basic",
+              "title": "Meet a shop owner for the first time",
+              "aiPlays": "a shop owner",
+              "phrases": [
+                "Good morning, sir. I'm the new sales officer for this area."
+              ]
+            },
+            {
+              "key": "take_order",
+              "level": "basic",
+              "title": "Take an order",
+              "aiPlays": "a shop owner",
+              "phrases": [
+                "How many boxes should I send this week?"
+              ]
+            },
+            {
+              "key": "explain_scheme",
+              "level": "intermediate",
+              "title": "Explain a trade scheme",
+              "aiPlays": "a shop owner",
+              "phrases": [
+                "If you take 10 boxes, you get one free."
+              ]
+            },
+            {
+              "key": "payment_followup",
+              "level": "intermediate",
+              "title": "Follow up on a pending payment",
+              "aiPlays": "a shop owner",
+              "phrases": [
+                "Last month's payment is still pending. When can you clear it?"
+              ]
+            },
+            {
+              "key": "win_distributor",
+              "level": "advanced",
+              "title": "Persuade a distributor to stock your brand",
+              "aiPlays": "a distributor",
+              "phrases": [
+                "Our margins are 2% higher, and we deliver in 48 hours."
+              ]
+            },
+            {
+              "key": "target_review",
+              "level": "advanced",
+              "title": "Review monthly targets with your manager",
+              "aiPlays": "the area manager",
+              "phrases": [
+                "I achieved 85% of target. The gap is in two outlets, and here's my plan."
+              ]
+            }
+          ]
+        },
+        "digital_marketing": {
+          "name": "Digital marketing executive",
+          "cvSignals": [
+            "digital marketing",
+            "seo",
+            "social media",
+            "content writing",
+            "google ads",
+            "marketing",
+            "instagram"
+          ],
+          "situations": [
+            {
+              "key": "content_idea",
+              "level": "basic",
+              "title": "Share a social media idea",
+              "aiPlays": "your manager",
+              "phrases": [
+                "I have an idea for an Instagram post."
+              ]
+            },
+            {
+              "key": "post_numbers",
+              "level": "basic",
+              "title": "Report post numbers",
+              "aiPlays": "your manager",
+              "phrases": [
+                "The post got 2,000 views and 150 likes."
+              ]
+            },
+            {
+              "key": "campaign_results",
+              "level": "intermediate",
+              "title": "Explain campaign results",
+              "aiPlays": "your manager",
+              "phrases": [
+                "Clicks went up 20%, but sales stayed flat."
+              ]
+            },
+            {
+              "key": "client_brief",
+              "level": "intermediate",
+              "title": "Take a brief from a client",
+              "aiPlays": "a client",
+              "phrases": [
+                "Who is the target audience?",
+                "What's the budget and the deadline?"
+              ]
+            },
+            {
+              "key": "pitch_strategy",
+              "level": "advanced",
+              "title": "Pitch a campaign strategy",
+              "aiPlays": "a client",
+              "phrases": [
+                "We recommend short videos, for three reasons."
+              ]
+            },
+            {
+              "key": "defend_budget",
+              "level": "advanced",
+              "title": "Defend your ad budget",
+              "aiPlays": "the marketing head",
+              "phrases": [
+                "Every rupee here brought four rupees of sales."
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "analytics": {
+      "name": "Analytics and consulting",
+      "roles": {
+        "business_analyst": {
+          "name": "Business analyst",
+          "cvSignals": [
+            "business analyst",
+            "consulting",
+            "requirements",
+            "stakeholder",
+            "strategy",
+            "case competition"
+          ],
+          "situations": [
+            {
+              "key": "meet_stakeholder",
+              "level": "basic",
+              "title": "Introduce yourself to a stakeholder",
+              "aiPlays": "a stakeholder",
+              "phrases": [
+                "I'm the analyst on this project.",
+                "Could I ask a few questions about your process?"
+              ]
+            },
+            {
+              "key": "confirm_heard",
+              "level": "basic",
+              "title": "Confirm what you heard",
+              "aiPlays": "a stakeholder",
+              "phrases": [
+                "So the main problem is the delay in approvals, right?"
+              ]
+            },
+            {
+              "key": "requirements",
+              "level": "intermediate",
+              "title": "Gather requirements",
+              "aiPlays": "a client",
+              "phrases": [
+                "What does a good result look like for you?",
+                "Who else should I talk to?"
+              ]
+            },
+            {
+              "key": "early_findings",
+              "level": "intermediate",
+              "title": "Share early findings",
+              "aiPlays": "your manager",
+              "phrases": [
+                "Three things stand out from the data."
+              ]
+            },
+            {
+              "key": "defend_recommendation",
+              "level": "advanced",
+              "title": "Defend a recommendation under pushback",
+              "aiPlays": "a client head",
+              "phrases": [
+                "I hear the concern. Here's the evidence behind it."
+              ]
+            },
+            {
+              "key": "run_workshop",
+              "level": "advanced",
+              "title": "Run a short client workshop",
+              "aiPlays": "a client team",
+              "phrases": [
+                "Let's take five minutes to list the pain points."
+              ]
+            }
+          ]
+        },
+        "data_analyst": {
+          "name": "Data analyst trainee",
+          "cvSignals": [
+            "data analyst",
+            "sql",
+            "power bi",
+            "tableau",
+            "statistics",
+            "data science",
+            "analytics",
+            "pandas"
+          ],
+          "situations": [
+            {
+              "key": "data_access",
+              "level": "basic",
+              "title": "Ask for access to data",
+              "aiPlays": "your manager",
+              "phrases": [
+                "Could I get access to the sales data?"
+              ]
+            },
+            {
+              "key": "explain_number",
+              "level": "basic",
+              "title": "Explain one number",
+              "aiPlays": "your manager",
+              "phrases": [
+                "Sales in June were 12 lakh, up from 10 lakh in May."
+              ]
+            },
+            {
+              "key": "dashboard_walkthrough",
+              "level": "intermediate",
+              "title": "Walk a manager through a dashboard",
+              "aiPlays": "your manager",
+              "phrases": [
+                "This chart shows weekly orders by city."
+              ]
+            },
+            {
+              "key": "data_quality",
+              "level": "intermediate",
+              "title": "Raise a data quality issue",
+              "aiPlays": "the team lead",
+              "phrases": [
+                "About 5% of records have missing dates."
+              ]
+            },
+            {
+              "key": "insight_to_action",
+              "level": "advanced",
+              "title": "Turn an insight into a recommendation",
+              "aiPlays": "a business head",
+              "phrases": [
+                "Repeat customers bring 60% of revenue, so I'd focus on keeping them."
+              ]
+            },
+            {
+              "key": "challenge_metric",
+              "level": "advanced",
+              "title": "Challenge a misleading number",
+              "aiPlays": "a stakeholder",
+              "phrases": [
+                "The average hides the problem. The median tells a different story."
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "retail": {
+      "name": "Retail and e-commerce",
+      "roles": {
+        "operations_trainee": {
+          "name": "Store or operations trainee",
+          "cvSignals": [
+            "retail",
+            "store",
+            "e-commerce",
+            "ecommerce",
+            "inventory",
+            "fulfilment"
+          ],
+          "situations": [
+            {
+              "key": "shift_handover",
+              "level": "basic",
+              "title": "Give a shift handover",
+              "aiPlays": "the store manager",
+              "phrases": [
+                "Today we sold 120 orders. Two returns are pending."
+              ]
+            },
+            {
+              "key": "stock_problem",
+              "level": "basic",
+              "title": "Report a stock problem",
+              "aiPlays": "a supervisor",
+              "phrases": [
+                "We're out of size M in this shirt."
+              ]
+            },
+            {
+              "key": "store_escalation",
+              "level": "intermediate",
+              "title": "Handle an in-store complaint",
+              "aiPlays": "an upset customer",
+              "phrases": [
+                "I'm sorry. Let me find a solution for you right now."
+              ]
+            },
+            {
+              "key": "vendor_delay",
+              "level": "intermediate",
+              "title": "Chase a delayed delivery",
+              "aiPlays": "a vendor",
+              "phrases": [
+                "The stock was due yesterday. When will it reach us?"
+              ]
+            },
+            {
+              "key": "brief_team",
+              "level": "advanced",
+              "title": "Brief the team on a new process",
+              "aiPlays": "the store team",
+              "phrases": [
+                "From Monday, all returns will be checked at the counter."
+              ]
+            },
+            {
+              "key": "store_review",
+              "level": "advanced",
+              "title": "Review store performance",
+              "aiPlays": "the regional manager",
+              "phrases": [
+                "Footfall is up 10%, but fewer visitors are buying. Here's why."
+              ]
+            }
+          ]
+        },
+        "category_associate": {
+          "name": "Category associate",
+          "cvSignals": [
+            "category",
+            "merchandising",
+            "buying",
+            "catalogue",
+            "pricing",
+            "marketplace"
+          ],
+          "situations": [
+            {
+              "key": "listing_update",
+              "level": "basic",
+              "title": "Update on product listings",
+              "aiPlays": "your manager",
+              "phrases": [
+                "I've added 50 new products today."
+              ]
+            },
+            {
+              "key": "price_difference",
+              "level": "basic",
+              "title": "Report a price difference",
+              "aiPlays": "your manager",
+              "phrases": [
+                "A competitor is selling this for 50 rupees less."
+              ]
+            },
+            {
+              "key": "seller_late",
+              "level": "intermediate",
+              "title": "Call a seller about late shipments",
+              "aiPlays": "a seller",
+              "phrases": [
+                "Your last ten orders shipped late. Can we fix this?"
+              ]
+            },
+            {
+              "key": "sale_plan",
+              "level": "intermediate",
+              "title": "Propose a sale plan",
+              "aiPlays": "your manager",
+              "phrases": [
+                "I suggest a 10% discount on slow-moving items."
+              ]
+            },
+            {
+              "key": "negotiate_margin",
+              "level": "advanced",
+              "title": "Negotiate margins with a brand",
+              "aiPlays": "a brand manager",
+              "phrases": [
+                "If you give us 2% more margin, we'll feature you on the home page for a week."
+              ]
+            },
+            {
+              "key": "category_review",
+              "level": "advanced",
+              "title": "Present a category review",
+              "aiPlays": "the category head",
+              "phrases": [
+                "Kitchen sales grew 18%. Here's what drove it."
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "health": {
+      "name": "Healthcare and pharma",
+      "roles": {
+        "medical_rep": {
+          "name": "Medical representative",
+          "cvSignals": [
+            "pharma",
+            "pharmacy",
+            "b.pharm",
+            "medical representative",
+            "life sciences",
+            "biotech",
+            "biology"
+          ],
+          "situations": [
+            {
+              "key": "meet_doctor",
+              "level": "basic",
+              "title": "Introduce yourself to a doctor",
+              "aiPlays": "a doctor",
+              "phrases": [
+                "Good morning, doctor. I'm the new medical representative for this area.",
+                "I'll take only two minutes."
+              ]
+            },
+            {
+              "key": "book_meeting",
+              "level": "basic",
+              "title": "Book a meeting through the doctor's assistant",
+              "aiPlays": "a doctor's assistant",
+              "phrases": [
+                "May I meet the doctor after OPD?"
+              ]
+            },
+            {
+              "key": "detail_product",
+              "level": "intermediate",
+              "title": "Present a medicine's key benefit",
+              "aiPlays": "a doctor",
+              "phrases": [
+                "This tablet works in 30 minutes and is taken once a day."
+              ]
+            },
+            {
+              "key": "side_effects",
+              "level": "intermediate",
+              "title": "Answer a question about side effects",
+              "aiPlays": "a doctor",
+              "phrases": [
+                "The common side effect is mild nausea. I'll share the study."
+              ]
+            },
+            {
+              "key": "fair_comparison",
+              "level": "advanced",
+              "title": "Compare with a competitor fairly",
+              "aiPlays": "a senior doctor",
+              "phrases": [
+                "Both work well. Ours has a lower dose and fewer interactions."
+              ]
+            },
+            {
+              "key": "invite_speaker",
+              "level": "advanced",
+              "title": "Invite a doctor to speak at a medical event",
+              "aiPlays": "a doctor",
+              "phrases": [
+                "Your experience with diabetic patients would help young doctors."
+              ]
+            }
+          ]
+        },
+        "front_office": {
+          "name": "Hospital front office",
+          "cvSignals": [
+            "hospital",
+            "front office",
+            "healthcare administration",
+            "patient",
+            "nursing",
+            "hospital administration"
+          ],
+          "situations": [
+            {
+              "key": "register_patient",
+              "level": "basic",
+              "title": "Register a new patient",
+              "aiPlays": "a patient",
+              "phrases": [
+                "May I have your name and phone number?",
+                "Please fill in this form."
+              ]
+            },
+            {
+              "key": "directions",
+              "level": "basic",
+              "title": "Give directions in the hospital",
+              "aiPlays": "a visitor",
+              "phrases": [
+                "The X-ray room is on the first floor, on the left."
+              ]
+            },
+            {
+              "key": "doctor_delay",
+              "level": "intermediate",
+              "title": "Explain a doctor's delay",
+              "aiPlays": "a waiting patient",
+              "phrases": [
+                "I'm sorry, the doctor is with an emergency. It will take 30 minutes."
+              ]
+            },
+            {
+              "key": "explain_bill",
+              "level": "intermediate",
+              "title": "Explain a hospital bill",
+              "aiPlays": "a patient's relative",
+              "phrases": [
+                "This charge is for the room, and this one is for the tests."
+              ]
+            },
+            {
+              "key": "insurance_delay",
+              "level": "advanced",
+              "title": "Explain a cashless insurance delay",
+              "aiPlays": "a patient's relative",
+              "phrases": [
+                "The insurer has asked for one more document. I'll follow up every hour."
+              ]
+            },
+            {
+              "key": "serious_complaint",
+              "level": "advanced",
+              "title": "Handle a serious complaint calmly",
+              "aiPlays": "an upset relative",
+              "phrases": [
+                "I understand how worrying this is. Let me get the duty manager now."
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "hospitality": {
+      "name": "Hospitality and travel",
+      "roles": {
+        "front_desk": {
+          "name": "Hotel front desk",
+          "cvSignals": [
+            "hotel",
+            "hospitality",
+            "hotel management",
+            "front desk",
+            "ihm",
+            "bhm"
+          ],
+          "situations": [
+            {
+              "key": "check_in",
+              "level": "basic",
+              "title": "Check in a guest",
+              "aiPlays": "a guest",
+              "phrases": [
+                "Welcome! May I have the name on the booking?",
+                "Your room is 305, on the third floor."
+              ]
+            },
+            {
+              "key": "room_issue",
+              "level": "basic",
+              "title": "Take a room complaint",
+              "aiPlays": "a guest",
+              "phrases": [
+                "I'm sorry. I'll send someone in five minutes."
+              ]
+            },
+            {
+              "key": "overbooking",
+              "level": "intermediate",
+              "title": "Handle an overbooking",
+              "aiPlays": "a guest",
+              "phrases": [
+                "I'm very sorry. We've upgraded you to a suite at no extra cost."
+              ]
+            },
+            {
+              "key": "local_suggestions",
+              "level": "intermediate",
+              "title": "Suggest places to visit",
+              "aiPlays": "a guest",
+              "phrases": [
+                "If you like history, the fort is 20 minutes away."
+              ]
+            },
+            {
+              "key": "vip_guest",
+              "level": "advanced",
+              "title": "Welcome a VIP and handle special requests",
+              "aiPlays": "a VIP guest",
+              "phrases": [
+                "Welcome back, Mr Shah. Everything is arranged as you asked."
+              ]
+            },
+            {
+              "key": "billing_dispute",
+              "level": "advanced",
+              "title": "Resolve a billing dispute at checkout",
+              "aiPlays": "a guest",
+              "phrases": [
+                "Let me go through the bill with you line by line."
+              ]
+            }
+          ]
+        },
+        "guest_relations": {
+          "name": "Guest relations",
+          "cvSignals": [
+            "guest relations",
+            "customer experience",
+            "events",
+            "banquet",
+            "food and beverage"
+          ],
+          "situations": [
+            {
+              "key": "welcome_call",
+              "level": "basic",
+              "title": "Make a welcome call to a room",
+              "aiPlays": "a guest",
+              "phrases": [
+                "Good evening. Is everything comfortable in your room?"
+              ]
+            },
+            {
+              "key": "table_booking",
+              "level": "basic",
+              "title": "Book a table for a guest",
+              "aiPlays": "a guest",
+              "phrases": [
+                "A table for two at 8 pm. Done."
+              ]
+            },
+            {
+              "key": "collect_feedback",
+              "level": "intermediate",
+              "title": "Collect feedback at checkout",
+              "aiPlays": "a guest",
+              "phrases": [
+                "How was your stay? Is there anything we could do better?"
+              ]
+            },
+            {
+              "key": "special_occasion",
+              "level": "intermediate",
+              "title": "Arrange a birthday surprise",
+              "aiPlays": "a guest",
+              "phrases": [
+                "We'll place a cake in the room at 9 pm."
+              ]
+            },
+            {
+              "key": "service_recovery",
+              "level": "advanced",
+              "title": "Recover a bad stay",
+              "aiPlays": "an unhappy guest",
+              "phrases": [
+                "I'm sorry we let you down. Here's what I'd like to do."
+              ]
+            },
+            {
+              "key": "corporate_event",
+              "level": "advanced",
+              "title": "Plan a corporate event with a client",
+              "aiPlays": "an event client",
+              "phrases": [
+                "For 80 guests, I'd suggest the lawn, with the hall as a backup."
+              ]
+            }
+          ]
+        },
+        "travel_consultant": {
+          "name": "Travel consultant",
+          "cvSignals": [
+            "travel",
+            "tourism",
+            "airline",
+            "ticketing",
+            "tour",
+            "aviation"
+          ],
+          "situations": [
+            {
+              "key": "ask_trip",
+              "level": "basic",
+              "title": "Ask about a customer's trip",
+              "aiPlays": "a customer",
+              "phrases": [
+                "Where would you like to go, and for how many days?"
+              ]
+            },
+            {
+              "key": "give_price",
+              "level": "basic",
+              "title": "Share a package price",
+              "aiPlays": "a customer",
+              "phrases": [
+                "The package is 45,000 rupees per person."
+              ]
+            },
+            {
+              "key": "visa_documents",
+              "level": "intermediate",
+              "title": "Explain visa documents",
+              "aiPlays": "a customer",
+              "phrases": [
+                "You'll need six months of bank statements."
+              ]
+            },
+            {
+              "key": "flight_change",
+              "level": "intermediate",
+              "title": "Handle a flight change",
+              "aiPlays": "a customer",
+              "phrases": [
+                "Your flight has moved to 6 pm. I can move you to the 2 pm flight."
+              ]
+            },
+            {
+              "key": "upsell",
+              "level": "advanced",
+              "title": "Suggest a better package",
+              "aiPlays": "a customer",
+              "phrases": [
+                "For 8,000 more, you get a sea-view room and airport transfers."
+              ]
+            },
+            {
+              "key": "stranded",
+              "level": "advanced",
+              "title": "Rebook a stranded traveller",
+              "aiPlays": "a stranded traveller",
+              "phrases": [
+                "I've found two options. Here's the faster one."
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "manufacturing": {
+      "name": "Manufacturing and engineering",
+      "roles": {
+        "graduate_engineer_trainee": {
+          "name": "Graduate engineer trainee",
+          "cvSignals": [
+            "mechanical",
+            "electrical",
+            "civil",
+            "production engineering",
+            "graduate engineer",
+            "manufacturing",
+            "plant",
+            "automobile"
+          ],
+          "situations": [
+            {
+              "key": "shift_briefing",
+              "level": "basic",
+              "title": "Follow a shift briefing",
+              "aiPlays": "the shift supervisor",
+              "phrases": [
+                "Which line should I check first?",
+                "OK, I'll report by 11."
+              ]
+            },
+            {
+              "key": "safety_issue",
+              "level": "basic",
+              "title": "Report a safety issue",
+              "aiPlays": "the shift supervisor",
+              "phrases": [
+                "There's oil on the floor near machine 4."
+              ]
+            },
+            {
+              "key": "breakdown",
+              "level": "intermediate",
+              "title": "Report a machine breakdown",
+              "aiPlays": "the production manager",
+              "phrases": [
+                "Line 2 stopped at 10:15 because of a motor fault.",
+                "The repair will take two hours."
+              ]
+            },
+            {
+              "key": "instruct_operator",
+              "level": "intermediate",
+              "title": "Give clear instructions to an operator",
+              "aiPlays": "a machine operator",
+              "phrases": [
+                "Please check the pressure every hour and note it here."
+              ]
+            },
+            {
+              "key": "root_cause",
+              "level": "advanced",
+              "title": "Present a root cause analysis",
+              "aiPlays": "the plant head",
+              "phrases": [
+                "The root cause was a worn bearing. We'll add a weekly check."
+              ]
+            },
+            {
+              "key": "vendor_quality",
+              "level": "advanced",
+              "title": "Raise a quality issue with a vendor",
+              "aiPlays": "a vendor",
+              "phrases": [
+                "3% of the last batch failed. We need a corrective plan by Friday."
+              ]
+            }
+          ]
+        },
+        "production_quality": {
+          "name": "Production or quality engineer",
+          "cvSignals": [
+            "quality",
+            "quality control",
+            "six sigma",
+            "iso",
+            "inspection",
+            "production"
+          ],
+          "situations": [
+            {
+              "key": "inspection_result",
+              "level": "basic",
+              "title": "Report inspection results",
+              "aiPlays": "the supervisor",
+              "phrases": [
+                "I checked 50 pieces. Two are rejected."
+              ]
+            },
+            {
+              "key": "ask_standard",
+              "level": "basic",
+              "title": "Ask about a quality standard",
+              "aiPlays": "a senior engineer",
+              "phrases": [
+                "What is the allowed limit for this size?"
+              ]
+            },
+            {
+              "key": "rejections",
+              "level": "intermediate",
+              "title": "Discuss rejections with production",
+              "aiPlays": "the production supervisor",
+              "phrases": [
+                "Rejections are 4% today, double the usual. Can we check the settings?"
+              ]
+            },
+            {
+              "key": "customer_complaint",
+              "level": "intermediate",
+              "title": "Review a customer complaint",
+              "aiPlays": "your manager",
+              "phrases": [
+                "The customer found scratches on 20 units."
+              ]
+            },
+            {
+              "key": "audit_walkthrough",
+              "level": "advanced",
+              "title": "Walk an auditor through the process",
+              "aiPlays": "an external auditor",
+              "phrases": [
+                "Here's how we record and act on every rejection."
+              ]
+            },
+            {
+              "key": "improvement_pitch",
+              "level": "advanced",
+              "title": "Pitch a quality improvement project",
+              "aiPlays": "the plant head",
+              "phrases": [
+                "This change can cut rejections by half and save 3 lakh a month."
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "hr": {
+      "name": "HR and admin",
+      "roles": {
+        "hr_recruiter": {
+          "name": "HR recruiter",
+          "cvSignals": [
+            "hr",
+            "human resources",
+            "recruitment",
+            "talent acquisition",
+            "mba hr",
+            "psychology"
+          ],
+          "situations": [
+            {
+              "key": "schedule_interview",
+              "level": "basic",
+              "title": "Schedule an interview",
+              "aiPlays": "a candidate",
+              "phrases": [
+                "Are you available on Tuesday at 11 am?"
+              ]
+            },
+            {
+              "key": "ask_documents",
+              "level": "basic",
+              "title": "Ask a candidate for documents",
+              "aiPlays": "a candidate",
+              "phrases": [
+                "Please bring your ID and certificates."
+              ]
+            },
+            {
+              "key": "screening_call",
+              "level": "intermediate",
+              "title": "Screen a candidate on the phone",
+              "aiPlays": "a candidate",
+              "phrases": [
+                "Tell me about your current role.",
+                "What's your notice period?"
+              ]
+            },
+            {
+              "key": "offer_call",
+              "level": "intermediate",
+              "title": "Make an offer call",
+              "aiPlays": "a candidate",
+              "phrases": [
+                "I'm happy to tell you we're offering you the role."
+              ]
+            },
+            {
+              "key": "candidate_salary",
+              "level": "advanced",
+              "title": "Negotiate salary with a candidate",
+              "aiPlays": "a candidate",
+              "phrases": [
+                "Our budget is 6 lakh, but there's a review after six months."
+              ]
+            },
+            {
+              "key": "slow_hiring_manager",
+              "level": "advanced",
+              "title": "Push back on a hiring manager's slow feedback",
+              "aiPlays": "a hiring manager",
+              "phrases": [
+                "Two good candidates may drop out if we don't decide by Friday."
+              ]
+            }
+          ]
+        },
+        "admin_executive": {
+          "name": "Admin executive",
+          "cvSignals": [
+            "administration",
+            "admin",
+            "facilities",
+            "office management",
+            "coordination",
+            "vendor management"
+          ],
+          "situations": [
+            {
+              "key": "visitor_desk",
+              "level": "basic",
+              "title": "Help a visitor at the office",
+              "aiPlays": "a visitor",
+              "phrases": [
+                "Whom are you here to meet?",
+                "Please sign the register."
+              ]
+            },
+            {
+              "key": "supplies_request",
+              "level": "basic",
+              "title": "Take a supplies request",
+              "aiPlays": "an employee",
+              "phrases": [
+                "I'll order it today. It will come by Friday."
+              ]
+            },
+            {
+              "key": "vendor_quote",
+              "level": "intermediate",
+              "title": "Get a quote from a vendor",
+              "aiPlays": "a vendor",
+              "phrases": [
+                "Please send your best price for 50 chairs."
+              ]
+            },
+            {
+              "key": "travel_booking",
+              "level": "intermediate",
+              "title": "Book travel for a manager",
+              "aiPlays": "a manager",
+              "phrases": [
+                "I've booked the 7 am flight and a hotel near the client."
+              ]
+            },
+            {
+              "key": "cost_plan",
+              "level": "advanced",
+              "title": "Explain a cost-cutting plan",
+              "aiPlays": "your manager",
+              "phrases": [
+                "We can save 15% by renegotiating the cleaning contract."
+              ]
+            },
+            {
+              "key": "vendor_dispute",
+              "level": "advanced",
+              "title": "Resolve a vendor dispute",
+              "aiPlays": "a vendor",
+              "phrases": [
+                "The service hasn't met the contract for two months."
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "logistics": {
+      "name": "Logistics and supply chain",
+      "roles": {
+        "operations_executive": {
+          "name": "Logistics operations executive",
+          "cvSignals": [
+            "logistics",
+            "supply chain",
+            "shipping",
+            "transport",
+            "dispatch",
+            "freight"
+          ],
+          "situations": [
+            {
+              "key": "dispatch_update",
+              "level": "basic",
+              "title": "Give a dispatch update",
+              "aiPlays": "the supervisor",
+              "phrases": [
+                "Twenty trucks left today. Three are late."
+              ]
+            },
+            {
+              "key": "driver_call",
+              "level": "basic",
+              "title": "Call a driver about a delay",
+              "aiPlays": "a truck driver",
+              "phrases": [
+                "Where are you now? When will you reach?"
+              ]
+            },
+            {
+              "key": "client_delay",
+              "level": "intermediate",
+              "title": "Tell a client about a shipment delay",
+              "aiPlays": "a client",
+              "phrases": [
+                "The shipment is delayed by one day because of a strike."
+              ]
+            },
+            {
+              "key": "route_change",
+              "level": "intermediate",
+              "title": "Suggest a route change",
+              "aiPlays": "your manager",
+              "phrases": [
+                "If we use the highway, we save four hours."
+              ]
+            },
+            {
+              "key": "delivery_terms",
+              "level": "advanced",
+              "title": "Negotiate delivery timelines with a client",
+              "aiPlays": "a client",
+              "phrases": [
+                "We can commit to 48 hours for metros and 72 for other cities."
+              ]
+            },
+            {
+              "key": "freight_costs",
+              "level": "advanced",
+              "title": "Review freight costs",
+              "aiPlays": "the operations head",
+              "phrases": [
+                "Costs rose 8% because of half-empty trucks. I suggest combining loads."
+              ]
+            }
+          ]
+        },
+        "warehouse_trainee": {
+          "name": "Warehouse supervisor trainee",
+          "cvSignals": [
+            "warehouse",
+            "inventory",
+            "stores",
+            "material management",
+            "sap mm"
+          ],
+          "situations": [
+            {
+              "key": "goods_received",
+              "level": "basic",
+              "title": "Report goods received",
+              "aiPlays": "the supervisor",
+              "phrases": [
+                "We received 200 boxes. Five are damaged."
+              ]
+            },
+            {
+              "key": "pick_list",
+              "level": "basic",
+              "title": "Give a pick list to the team",
+              "aiPlays": "the warehouse team",
+              "phrases": [
+                "Please pick these 30 orders first."
+              ]
+            },
+            {
+              "key": "stock_mismatch",
+              "level": "intermediate",
+              "title": "Explain a stock mismatch",
+              "aiPlays": "your manager",
+              "phrases": [
+                "The system shows 100, but we have 92. I'm checking the last three days."
+              ]
+            },
+            {
+              "key": "safety_briefing",
+              "level": "intermediate",
+              "title": "Give a short safety briefing",
+              "aiPlays": "warehouse workers",
+              "phrases": [
+                "Always wear safety shoes and keep the aisles clear."
+              ]
+            },
+            {
+              "key": "layout_proposal",
+              "level": "advanced",
+              "title": "Propose a layout change",
+              "aiPlays": "the warehouse manager",
+              "phrases": [
+                "Moving fast-selling items near the gate can cut picking time by 20%."
+              ]
+            },
+            {
+              "key": "audit_findings",
+              "level": "advanced",
+              "title": "Respond to audit findings",
+              "aiPlays": "an auditor",
+              "phrases": [
+                "We agree with two findings and have fixed them."
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "education": {
+      "name": "Education and edtech",
+      "roles": {
+        "academic_counsellor": {
+          "name": "Academic counsellor",
+          "cvSignals": [
+            "counsellor",
+            "counselor",
+            "admissions",
+            "edtech",
+            "education",
+            "b.ed"
+          ],
+          "situations": [
+            {
+              "key": "parent_call",
+              "level": "basic",
+              "title": "Call a parent about a course",
+              "aiPlays": "a parent",
+              "phrases": [
+                "Hello, I'm calling about the course your child asked about."
+              ]
+            },
+            {
+              "key": "course_details",
+              "level": "basic",
+              "title": "Share course details",
+              "aiPlays": "a parent",
+              "phrases": [
+                "The course is six months long, with three classes a week."
+              ]
+            },
+            {
+              "key": "fee_objection",
+              "level": "intermediate",
+              "title": "Handle a fee objection",
+              "aiPlays": "a parent",
+              "phrases": [
+                "I understand. There's an EMI option of 2,000 rupees a month."
+              ]
+            },
+            {
+              "key": "student_goals",
+              "level": "intermediate",
+              "title": "Ask about a student's goals",
+              "aiPlays": "a student",
+              "phrases": [
+                "What do you want to achieve in the next year?"
+              ]
+            },
+            {
+              "key": "refund_request",
+              "level": "advanced",
+              "title": "Handle a refund request",
+              "aiPlays": "an unhappy parent",
+              "phrases": [
+                "I'm sorry it hasn't worked out. Let me explain the options."
+              ]
+            },
+            {
+              "key": "study_plan",
+              "level": "advanced",
+              "title": "Build a study plan with a student",
+              "aiPlays": "a student",
+              "phrases": [
+                "Let's set three goals for this month."
+              ]
+            }
+          ]
+        },
+        "trainer": {
+          "name": "Trainer",
+          "cvSignals": [
+            "trainer",
+            "training",
+            "teaching",
+            "tutor",
+            "faculty",
+            "instructor"
+          ],
+          "situations": [
+            {
+              "key": "start_class",
+              "level": "basic",
+              "title": "Start a class",
+              "aiPlays": "a group of students",
+              "phrases": [
+                "Good morning, everyone. Today we'll learn..."
+              ]
+            },
+            {
+              "key": "check_understanding",
+              "level": "basic",
+              "title": "Check understanding",
+              "aiPlays": "a group of students",
+              "phrases": [
+                "Is that clear? Any questions?"
+              ]
+            },
+            {
+              "key": "explain_concept",
+              "level": "intermediate",
+              "title": "Explain a concept with an example",
+              "aiPlays": "a confused student",
+              "phrases": [
+                "Think of it like a bank account..."
+              ]
+            },
+            {
+              "key": "late_student",
+              "level": "intermediate",
+              "title": "Talk to a student who is always late",
+              "aiPlays": "a student",
+              "phrases": [
+                "Can we talk after class for two minutes?"
+              ]
+            },
+            {
+              "key": "unknown_answer",
+              "level": "advanced",
+              "title": "Handle a question you can't answer",
+              "aiPlays": "a student",
+              "phrases": [
+                "Great question. Let me check and answer it in the next class."
+              ]
+            },
+            {
+              "key": "training_feedback",
+              "level": "advanced",
+              "title": "Discuss your training feedback",
+              "aiPlays": "your manager",
+              "phrases": [
+                "The scores show pace was an issue. I'll add more practice time."
+              ]
+            }
+          ]
+        }
+      }
+    }
+  }
+}

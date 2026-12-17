@@ -19,13 +19,16 @@
 
 const { MODELS, createLiveSession } = require('../../providers/gemini')
 const { buildSessionPrompt } = require('./prompts')
-const { LOG_ERROR_TOOL } = require('./tools/voice-tools')
+const { resolveLocalLanguage } = require('./prompts/language-ladder')
+const { LOG_ERROR_TOOL, GIG_TOOLS, GRAD_TOOLS } = require('./tools/voice-tools')
+const { gig, grad, parseCourseSelection } = require('./courses')
 const { LEGACY_EVALUATION_TOOL } = require('./tools/legacy-assessment-tools')
 const { uploadConversationAudio: defaultUploadConversationAudio } = require('./audio/upload')
 const {
 	createSessionState,
 	sessionDurationSec,
 	countUserWords,
+	collectLearnerTranscript,
 	appendUserAudioChunk,
 	appendAiAudioChunk,
 	takeUserTurn,
@@ -102,30 +105,122 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 		}
 	}
 
+	function buildVoiceSetup() {
+		const parsed = parseCourseSelection(state.trackKey, state.mode)
+		const prefs =
+			learnerProfile.trackPreferences && typeof learnerProfile.trackPreferences === 'object'
+				? learnerProfile.trackPreferences
+				: {}
+
+		if (parsed.course === 'gig') {
+			const gigPrefs = gig.normaliseGigProgress(prefs.gig, parsed.roleKey || 'driver')
+			const roleKey = parsed.roleKey || gigPrefs.role || 'driver'
+			const momentKey =
+				state.chapterKey && state.chapterKey !== 'auto' && state.chapterKey !== 'intro'
+					? state.chapterKey
+					: null
+			const plan = gig.planGigSession(roleKey, gigPrefs, { momentKey })
+			state.courseType = 'gig'
+			state.coursePlan = plan
+			return {
+				systemInstruction: gig.buildGigSystemPrompt(roleKey, learnerProfile, plan),
+				tools: [GIG_TOOLS],
+			}
+		}
+
+		if (parsed.course === 'graduate') {
+			const gradPrefs = grad.normaliseGraduateProgress(
+				prefs.graduate,
+				learnerProfile.englishLevel || 'basic'
+			)
+			const cv =
+				prefs.graduate?.cvProfile ||
+				grad.cvProfileFromStructuredResume(learnerProfile.resumeData?.data) ||
+				grad.normaliseCvProfile({}, '')
+			const unitKey =
+				state.chapterKey && state.chapterKey !== 'auto' && state.chapterKey !== 'intro'
+					? state.chapterKey
+					: null
+			const plan = grad.planGraduateSession(gradPrefs, cv, {
+				name: learnerProfile.name,
+				level: gradPrefs.level,
+				track: parsed.track,
+				unitKey,
+			})
+			state.courseType = 'graduate'
+			state.coursePlan = plan
+			return {
+				systemInstruction: grad.buildGraduateSystemPrompt(plan, learnerProfile, cv),
+				tools: [GRAD_TOOLS],
+			}
+		}
+
+		state.courseType = 'legacy'
+		state.coursePlan = null
+		return {
+			systemInstruction: buildSessionPrompt(state.trackKey, state.chapterKey, state.mode, learnerProfile),
+			tools: [LOG_ERROR_TOOL],
+		}
+	}
+
 	function pickGreetingPrompt() {
+		if (state.courseType === 'gig') {
+			const lang = resolveLocalLanguage(learnerProfile)
+			return lang
+				? `Hello! Please greet me warmly in simple ${lang} and start today's short work-English lesson.`
+				: `Hello! Please greet me warmly in very simple slow English and start today's short work-English lesson.`
+		}
+		if (state.courseType === 'graduate') {
+			return 'Hello! I am ready for my 8-minute career English lesson. Please start the warm-up.'
+		}
 		if (state.mode === 'cloop_ai' || state.trackKey === 'cloop_tutor' || state.trackKey === 'general_tutor') {
 			return CLOOP_GREETING
 		}
 		return state.isVoiceSession ? VOICE_GREETING : ASSESSMENT_GREETING
 	}
 
-	// 8-minute check-in promised by the session prompt ("[time check]" note)
-	const TIME_CHECK_MS = deps.timeCheckMs !== undefined ? deps.timeCheckMs : 480_000
+	// Timed cues for Gig (6m), Graduate (8m), and Legacy (8m)
+	const TIME_CHECK_MS =
+		deps.timeCheckMs !== undefined
+			? deps.timeCheckMs
+			: state.courseType === 'gig' || String(state.trackKey || '').startsWith('gig')
+				? 360_000
+				: 480_000
+	let twoMinLeftTimer = null
 	let timeCheckTimer = null
 
 	function scheduleTimeCheck() {
-		// Only the voice-practice prompt (buildSessionPrompt) knows the "[time check]" note.
 		if (!state.isVoiceSession || timeCheckTimer || TIME_CHECK_MS <= 0) return
+		const warnMs = TIME_CHECK_MS > 120_000 ? TIME_CHECK_MS - 120_000 : 0
+		if ((state.courseType === 'gig' || state.courseType === 'graduate') && warnMs > 0 && !twoMinLeftTimer) {
+			twoMinLeftTimer = setTimeout(() => {
+				twoMinLeftTimer = null
+				if (state.sessionCompleted || !geminiSession || !geminiSession.isOpen()) return
+				geminiSession.sendClientContent('[2 minutes left]')
+			}, warnMs)
+			if (twoMinLeftTimer.unref) twoMinLeftTimer.unref()
+		}
+
 		timeCheckTimer = setTimeout(() => {
 			timeCheckTimer = null
 			if (state.sessionCompleted || !geminiSession || !geminiSession.isOpen()) return
-			console.log('⏰ [EnglishVoice] 8-minute check-in triggered')
-			geminiSession.sendClientContent('[time check] We have been practising for about 8 minutes. Warmly ask the learner if they want to keep going, or if they would like to stop here.')
+			console.log('⏰ [EnglishVoice] Session time check triggered')
+			const cue =
+				state.courseType === 'gig'
+					? '[time up] Gently finish the quick check, give one sentence to use at work today, and call end_session.'
+					: state.courseType === 'graduate'
+						? '[time check] We have reached 8 minutes. Complete the brief round-up and call end_session (or ask if they want to continue).'
+						: '[time check] We have been practising for about 8 minutes. Warmly ask the learner if they want to keep going, or if they would like to stop here.'
+			geminiSession.sendClientContent(cue)
 		}, TIME_CHECK_MS)
 		if (timeCheckTimer.unref) timeCheckTimer.unref()
 	}
 
 	function clearTimeCheck() {
+		if (twoMinLeftTimer) {
+			clearTimeout(twoMinLeftTimer)
+			twoMinLeftTimer = null
+		}
 		if (timeCheckTimer) {
 			clearTimeout(timeCheckTimer)
 			timeCheckTimer = null
@@ -243,13 +338,14 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 
 	async function start() {
 		try {
+			const voiceSetup = state.isVoiceSession
+				? buildVoiceSetup()
+				: { systemInstruction: LEGACY_ASSESSMENT_PROMPT, tools: [LEGACY_EVALUATION_TOOL] }
 			if (!geminiSession) {
 				geminiSession = createLiveSessionImpl({
 					model: modelName(),
-					systemInstruction: state.isVoiceSession
-						? buildSessionPrompt(state.trackKey, state.chapterKey, state.mode, learnerProfile)
-						: LEGACY_ASSESSMENT_PROMPT,
-					tools: state.isVoiceSession ? [LOG_ERROR_TOOL] : [LEGACY_EVALUATION_TOOL],
+					systemInstruction: voiceSetup.systemInstruction,
+					tools: voiceSetup.tools,
 					callbacks,
 				})
 			}
@@ -386,7 +482,49 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 			const { name, args, id } = call
 			console.log(`🛠️ [EnglishVoice Tool Handler] Executing tool "${name}" (callId: ${id}) with args:`, JSON.stringify(args))
 
-			if (name === 'log_error') {
+			if (name === 'log_attempt') {
+				try {
+					state.loggedAttempts.push(args)
+					const shouldSaveError =
+						args.result === 'needs_practice' ||
+						(args.issue && !['none', 'unclear_audio'].includes(args.issue))
+
+					if (shouldSaveError && getPrisma().session_errors?.create) {
+						const errType =
+							args.issue === 'sound' || args.issue === 'stress'
+								? 'sound_swap'
+								: args.issue === 'missing_word' || args.issue === 'wrong_word'
+									? 'word_choice'
+									: 'unclear'
+						await getPrisma().session_errors.create({
+							data: {
+								session_id: state.sessionId,
+								error_type: errType,
+								said: args.learner_said || args.item || '',
+								correct: args.item || '',
+								target_word: args.kind !== 'sentence' ? args.item || null : null,
+								detail: args.sound_note || (args.issue ? `Practise (${args.step || 'work'}): ${args.issue}` : null),
+								severity: args.result === 'needs_practice' ? 'blocks_understanding' : 'sounds_non_native',
+								confidence: 'high',
+								corrected_aloud: true,
+							},
+						})
+					}
+
+					sendToClient({
+						type: 'attempt_logged',
+						attempt: args,
+					})
+				} catch (err) {
+					console.error('❌ [EnglishVoice] Error logging attempt:', err)
+				}
+
+				responses.push({
+					id: id || 'call_log_attempt',
+					name: 'log_attempt',
+					response: { output: { status: 'logged', count: state.loggedAttempts.length } },
+				})
+			} else if (name === 'log_error') {
 				try {
 					state.loggedErrors.push(args)
 
@@ -470,6 +608,84 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 						})
 					}
 
+					const summaryText =
+						args.summary ||
+						(state.courseType === 'gig' && args.sentence_for_today
+							? `Today you practised work English. Use "${args.sentence_for_today}" at work today!`
+							: '')
+					const learnerDidWell =
+						args.learner_did_well ||
+						(Array.isArray(args.mastered) && args.mastered.length
+							? `You spoke clearly on: ${args.mastered.slice(0, 3).join(', ')}`
+							: '')
+					const oneThingToFix =
+						args.one_thing_to_fix ||
+						(Array.isArray(args.to_review) && args.to_review.length
+							? `Practise saying "${args.to_review[0]}" again tomorrow.`
+							: '')
+
+					// Compute structured course evaluation (Gig or Graduate) & persist inside track_preferences
+					let courseEvaluation = null
+					let updatedTrackPreferences = null
+					const learnerTranscript = collectLearnerTranscript(state)
+					const metrics = grad.computeSpeechMetrics(learnerTranscript, durationSec)
+
+					if (state.courseType === 'gig' || state.courseType === 'graduate') {
+						let currentPrefs =
+							learnerProfile.trackPreferences && typeof learnerProfile.trackPreferences === 'object'
+								? { ...learnerProfile.trackPreferences }
+								: {}
+						if (typeof prisma.learner_profiles?.findUnique === 'function') {
+							const latestProf = await prisma.learner_profiles
+								.findUnique({ where: { user_id: state.userId } })
+								.catch(() => null)
+							if (latestProf?.track_preferences && typeof latestProf.track_preferences === 'object') {
+								currentPrefs = { ...latestProf.track_preferences }
+							}
+						}
+
+						if (state.courseType === 'gig') {
+							const nextGig = gig.applyGigResult(currentPrefs.gig, args, state.coursePlan || {})
+							currentPrefs.active_course = 'gig'
+							currentPrefs.gig = nextGig
+							updatedTrackPreferences = currentPrefs
+							courseEvaluation = {
+								course: 'gig',
+								role: nextGig.role,
+								mastered: Array.isArray(args.mastered) ? args.mastered : [],
+								toReview: Array.isArray(args.to_review) ? args.to_review : [],
+								soundsToPractise: Array.isArray(args.sounds_to_practise)
+									? args.sounds_to_practise
+									: nextGig.soundsToPractise,
+								sentenceForToday: args.sentence_for_today || nextGig.sentenceForToday || '',
+								speechMetrics: metrics,
+								totalMasteredCount: nextGig.mastered.length,
+							}
+						} else if (state.courseType === 'graduate') {
+							const existingCv = currentPrefs.graduate?.cvProfile || null
+							const evalOut = grad.applyGraduateResult(currentPrefs.graduate, args, state.coursePlan || {})
+							currentPrefs.active_course = 'graduate'
+							currentPrefs.graduate = {
+								...evalOut.progress,
+								...(existingCv ? { cvProfile: existingCv } : {}),
+							}
+							updatedTrackPreferences = currentPrefs
+							courseEvaluation = {
+								course: 'graduate',
+								track: state.coursePlan?.track || null,
+								level: evalOut.progress.level,
+								lessonScore: evalOut.lessonScore,
+								scores: evalOut.scores,
+								readiness: evalOut.readiness,
+								levelUp: evalOut.levelUp,
+								languageStage: evalOut.progress.languageStage,
+								toReview: Array.isArray(args.to_review) ? args.to_review : [],
+								speechMetrics: metrics,
+							}
+						}
+						state.courseEvaluation = courseEvaluation
+					}
+
 					await prisma.voice_sessions.update({
 						where: { id: state.sessionId },
 						data: {
@@ -478,14 +694,14 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 							duration_seconds: durationSec,
 							words_spoken: userWords,
 							questions_asked: args.questions_asked || state.questionCount || 0,
-							summary_text: args.summary || '',
-							learner_did_well: args.learner_did_well || '',
-							one_thing_to_fix: args.one_thing_to_fix || '',
+							summary_text: summaryText,
+							learner_did_well: learnerDidWell,
+							one_thing_to_fix: oneThingToFix,
 							...(uploadedAudioUrl ? { audio_url: uploadedAudioUrl } : {}),
 						},
 					})
 
-					// Update learner profile: total_sessions & total_minutes
+					// Update learner profile: total_sessions, total_minutes & track_preferences
 					const durationMinutes = Math.max(1, Math.round(durationSec / 60))
 					prisma.learner_profiles.upsert({
 						where: { user_id: state.userId },
@@ -494,16 +710,18 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 							total_minutes: { increment: durationMinutes },
 							current_track: state.trackKey,
 							current_chapter: state.chapterKey,
+							...(updatedTrackPreferences ? { track_preferences: updatedTrackPreferences } : {}),
 							updated_at: new Date(),
 						},
 						create: {
 							user_id: state.userId,
-							native_language: 'Hindi',
-							english_level: 'Beginner',
+							native_language: learnerProfile.nativeLanguage || 'Hindi',
+							english_level: learnerProfile.englishLevel || 'Beginner',
 							total_sessions: 1,
 							total_minutes: durationMinutes,
 							current_track: state.trackKey,
 							current_chapter: state.chapterKey,
+							...(updatedTrackPreferences ? { track_preferences: updatedTrackPreferences } : {}),
 						}
 					}).catch(err => console.error('[EnglishVoice] Error updating learner profile:', err))
 
@@ -545,16 +763,17 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 						console.error('[EnglishVoice] Error in error consolidation:', err)
 					})
 
-					// Inform client with waitForAudioDrain flag and audioUrl
+					// Inform client with waitForAudioDrain flag, audioUrl & structured evaluation
 					sendToClient({
 						type: 'session_complete',
 						sessionId: state.sessionId,
 						durationSeconds: durationSec,
 						wordsSpoken: userWords,
-						summary: args.summary || '',
-						learnerDidWell: args.learner_did_well || '',
-						oneThingToFix: args.one_thing_to_fix || '',
+						summary: summaryText,
+						learnerDidWell: learnerDidWell,
+						oneThingToFix: oneThingToFix,
 						audioUrl: uploadedAudioUrl || null,
+						courseEvaluation,
 						waitForAudioDrain: true,
 					})
 				} catch (err) {

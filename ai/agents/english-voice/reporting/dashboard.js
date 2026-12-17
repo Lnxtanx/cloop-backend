@@ -8,6 +8,7 @@
 
 const prisma = require('../../../../lib/prisma')
 const { COURSE_CATALOG } = require('../prompts')
+const { gig, grad } = require('../courses')
 
 /**
  * Human-friendly error titles and actionable fixes
@@ -277,18 +278,47 @@ async function getFluencyDashboardData(userId) {
   let topErrorType = Object.keys(errorTypeFrequency).sort((a, b) => errorTypeFrequency[b] - errorTypeFrequency[a])[0]
   if (!topErrorType) topErrorType = 'too_short'
 
-  const heroErrorConfig = ERROR_DISPLAY_MAP[topErrorType] || ERROR_DISPLAY_MAP.too_short
   const activeTrackKey = profile?.current_track || 'everyday_english'
   const activeChapterKey = profile?.current_chapter || 'saying_hello'
+  const prefs =
+    profile?.track_preferences && typeof profile.track_preferences === 'object' && !Array.isArray(profile.track_preferences)
+      ? profile.track_preferences
+      : {}
+  const activeCourse = prefs.active_course || (String(activeTrackKey).startsWith('gig') ? 'gig' : String(activeTrackKey).startsWith('grad') ? 'graduate' : null)
 
-  const focusHero = {
+  let focusHero = {
     tag: 'FOCUS ON THIS NOW',
     title: heroErrorConfig.title === 'Full sentences' ? 'Speaking in full sentences' : heroErrorConfig.title,
     description: topErrorType === 'too_short'
       ? "Right now you often answer in one or two words. We'll turn those into full sentences — one line at a time, no rush."
       : `You've made steady progress! Your main focus now is ${heroErrorConfig.subtitle.toLowerCase()} Let's practice it in your next session.`,
     ctaText: "Start today's practice →",
-    ctaUrl: `/chapters`,
+    ctaUrl: activeCourse ? '/assessment' : '/chapters',
+  }
+
+  if (activeCourse === 'gig') {
+    const gigState = gig.normaliseGigProgress(prefs.gig)
+    const nextPlan = gig.planGigSession(gigState.role, gigState)
+    focusHero = {
+      tag: 'GIG WORKER WORK ENGLISH',
+      title: nextPlan.situation?.title || 'Speak English at Work',
+      description: gigState.sentenceForToday
+        ? `Today's work sentence: "${gigState.sentenceForToday}". Keep building everyday confidence in 6-minute sessions.`
+        : `Practise 2 everyday core words and ${nextPlan.newSentences.length} real work sentences in your support language.`,
+      ctaText: 'Start 6-min work lesson →',
+      ctaUrl: `/assessment/gig_role_${gigState.role}/auto`,
+    }
+  } else if (activeCourse === 'graduate') {
+    const gradState = grad.normaliseGraduateProgress(prefs.graduate, profile?.english_level)
+    const cv = gradState.cvProfile || prefs.graduate?.cvProfile || grad.normaliseCvProfile({}, '')
+    const nextPlan = grad.planGraduateSession(gradState, cv, { name: firstName, level: gradState.level })
+    focusHero = {
+      tag: `GRADUATE ${nextPlan.levelName.toUpperCase()} (${nextPlan.cefr})`,
+      title: `${nextPlan.trackName} — Lesson ${nextPlan.lessonNumber}`,
+      description: `Next up: ${nextPlan.items[0]?.title || nextPlan.trackName} tailored for ${nextPlan.target.roleName}.`,
+      ctaText: 'Start 8-min coaching lesson →',
+      ctaUrl: `/assessment/grad_${nextPlan.track}/auto`,
+    }
   }
 
   // 9. "What's Hard Right Now" (🧩)
@@ -350,42 +380,69 @@ async function getFluencyDashboardData(userId) {
     alreadyGoodAt = []
   }
 
-  // 11. "Your Journey" (📖)
-  const currentCatalogTrack = COURSE_CATALOG[activeTrackKey] || COURSE_CATALOG.everyday_english
-  const chaptersList = Object.entries(currentCatalogTrack.chapters || {}).map(([key, val]) => ({
-    key,
-    title: val.title,
-  }))
+  // 11. "Your Journey" (📖) — adaptive to active course (Gig / Graduate / Legacy)
+  let journey = []
+  let learnerBadge = totalSessions > 0 ? `LEVEL ${evaluatedLevelCode} LEARNER` : 'FOUNDATION LEARNER'
 
-  const completedChapterKeys = new Set(
-    completedSessions.map((s) => s.chapter_key).filter(Boolean)
-  )
+  if (activeCourse === 'gig') {
+    const gigState = gig.normaliseGigProgress(prefs.gig)
+    const roleData = gig.GIG_CURRICULUM.roles[gigState.role]
+    const moments = roleData?.situations || []
+    const masteredSet = new Set(gigState.mastered || [])
+    learnerBadge = `${(roleData?.name || gigState.role).toUpperCase()} · ${gigState.mastered.length} WORDS`
+    journey = moments.slice(0, 4).map((sit, idx) => {
+      const done = sit.say.every((line) => masteredSet.has(line))
+      const firstUndone = moments.findIndex((m) => !m.say.every((line) => masteredSet.has(line)))
+      const status = done ? 'DONE' : idx === (firstUndone === -1 ? 0 : firstUndone) ? 'YOU_ARE_HERE' : 'NEXT'
+      return { id: `gig-${sit.key}`, stepNumber: status === 'NEXT' ? idx + 1 : undefined, title: sit.title, status }
+    })
+  } else if (activeCourse === 'graduate') {
+    const gradState = grad.normaliseGraduateProgress(prefs.graduate, profile?.english_level)
+    const lvlInfo = grad.CURRICULUM.levels[gradState.level]
+    const rot = grad.CURRICULUM.rotation[gradState.level] || []
+    const stepIdx = (gradState.lessonsDone || 0) % Math.max(1, rot.length)
+    learnerBadge = `GRADUATE · ${lvlInfo.name.toUpperCase()} (${lvlInfo.cefr})`
+    journey = rot.slice(0, 4).map((tr, idx) => {
+      const status = idx < stepIdx ? 'DONE' : idx === stepIdx ? 'YOU_ARE_HERE' : 'NEXT'
+      return {
+        id: `grad-${tr}`,
+        stepNumber: status === 'NEXT' ? idx + 1 : undefined,
+        title: grad.TRACK_NAMES[tr] || tr,
+        status,
+      }
+    })
+  } else {
+    const currentCatalogTrack = COURSE_CATALOG[activeTrackKey] || COURSE_CATALOG.everyday_english
+    const chaptersList = Object.entries(currentCatalogTrack.chapters || {}).map(([key, val]) => ({
+      key,
+      title: val.title,
+    }))
 
-  let activeIndex = chaptersList.findIndex((ch) => ch.key === activeChapterKey)
-  if (activeIndex === -1) activeIndex = 0
+    const completedChapterKeys = new Set(
+      completedSessions.map((s) => s.chapter_key).filter(Boolean)
+    )
 
-  const journey = chaptersList.slice(0, 4).map((ch, idx) => {
-    let status = 'NEXT'
-    if (completedChapterKeys.has(ch.key) || idx < activeIndex) {
-      status = 'DONE'
-    } else if (idx === activeIndex) {
-      status = 'YOU_ARE_HERE'
-    } else {
-      status = 'NEXT'
-    }
+    let activeIndex = chaptersList.findIndex((ch) => ch.key === activeChapterKey)
+    if (activeIndex === -1) activeIndex = 0
 
-    return {
-      id: `ch-${ch.key}`,
-      stepNumber: status === 'NEXT' ? idx + 1 : undefined,
-      title: ch.title,
-      status,
-    }
-  })
+    journey = chaptersList.slice(0, 4).map((ch, idx) => {
+      let status = 'NEXT'
+      if (completedChapterKeys.has(ch.key) || idx < activeIndex) {
+        status = 'DONE'
+      } else if (idx === activeIndex) {
+        status = 'YOU_ARE_HERE'
+      } else {
+        status = 'NEXT'
+      }
 
-  // Learner badge
-  const learnerBadge = totalSessions > 0
-    ? `LEVEL ${evaluatedLevelCode} LEARNER`
-    : 'FOUNDATION LEARNER'
+      return {
+        id: `ch-${ch.key}`,
+        stepNumber: status === 'NEXT' ? idx + 1 : undefined,
+        title: ch.title,
+        status,
+      }
+    })
+  }
 
   return {
     learnerName: firstName,

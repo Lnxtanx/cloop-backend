@@ -49,7 +49,7 @@ You are running an interactive speaking/chat scenario with ${learnerName}.
 
 SCENARIO: "${topicTitle}"
 CONTEXT: ${topicDescription || 'Practical English conversation'}
-LEARNER: ${learnerName} (Fluency Level: ${fluencyLevel})
+LEARNER: ${learnerName} (Fluency Level: ${fluencyLevel})${userProfile?.second_language && !/^none|english$/i.test(userProfile.second_language) && /^gig|driver|delivery|telecaller|cook|house|plumber|electrician|security|salon|technician|store|caregiver/i.test(topicTitle) ? `\nSUPPORT LANGUAGE: Explain tough meanings briefly in everyday ${userProfile.second_language}, while keeping target practice sentences in clean simple English.` : ''}
 ${turnInfo}
 ${endingInstruction}
 

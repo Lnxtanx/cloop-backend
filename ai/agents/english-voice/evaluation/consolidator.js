@@ -12,6 +12,7 @@
 
 const prisma = require('../../../../lib/prisma')
 const { generateJson } = require('../../../providers/gemini')
+const { gig, grad, parseCourseSelection } = require('../courses')
 
 // In-flight consolidation cache to prevent concurrent race condition duplicates
 const inFlightConsolidations = new Map()
@@ -237,6 +238,8 @@ async function consolidateSessionErrors(sessionId) {
       else if (wpm > 140) paceRating = 'Fast & Energetic'
       else paceRating = 'Natural Conversational Pace'
 
+      let courseEvaluation = null
+
       // 9. Persist CEFR level, strengths, and open errors to learner_profiles
       if (session.user_id) {
         const LEVEL_NAMES = { A1: 'Beginner', A2: 'Basic', B1: 'Workplace ready', B2: 'Fluent' }
@@ -248,12 +251,17 @@ async function consolidateSessionErrors(sessionId) {
         }))
 
         const strengthsList = learnerDidWell ? [learnerDidWell] : []
+        const parsedCourse = parseCourseSelection(session.track_key, session.session_mode)
+
+        const existingProfile = await prisma.learner_profiles.findUnique({
+          where: { user_id: session.user_id },
+        }).catch(() => null)
 
         await prisma.learner_profiles.upsert({
           where: { user_id: session.user_id },
           update: {
             cefr_estimate: cefrEstimate,
-            english_level: LEVEL_NAMES[cefrEstimate] || 'Beginner',
+            ...(parsedCourse.course === 'legacy' ? { english_level: LEVEL_NAMES[cefrEstimate] || 'Beginner' } : {}),
             open_errors: openErrorsList,
             strengths: strengthsList,
             updated_at: new Date(),
@@ -269,6 +277,42 @@ async function consolidateSessionErrors(sessionId) {
             total_minutes: minutes,
           },
         }).catch((err) => console.warn('[ErrorConsolidator] Profile update error:', err.message))
+
+        const learnerTranscript = userTurns.map((t) => t.content).join(' ')
+        const speechMetrics = grad.computeSpeechMetrics(learnerTranscript, durationSec)
+        const prefs =
+          existingProfile?.track_preferences && typeof existingProfile.track_preferences === 'object'
+            ? existingProfile.track_preferences
+            : {}
+
+        if (parsedCourse.course === 'gig') {
+          const gState = gig.normaliseGigProgress(prefs.gig, parsedCourse.roleKey || 'driver')
+          courseEvaluation = {
+            course: 'gig',
+            role: gState.role,
+            mastered: gState.mastered.slice(-6),
+            toReview: gState.toReview.slice(0, 6),
+            soundsToPractise: gState.soundsToPractise,
+            sentenceForToday: gState.sentenceForToday,
+            totalMasteredCount: gState.mastered.length,
+            speechMetrics,
+          }
+        } else if (parsedCourse.course === 'graduate') {
+          const rState = grad.normaliseGraduateProgress(prefs.graduate, existingProfile?.english_level || 'basic')
+          const latestHistory = rState.history[rState.history.length - 1] || null
+          courseEvaluation = {
+            course: 'graduate',
+            track: latestHistory?.track || parsedCourse.track,
+            level: rState.level,
+            lessonScore: latestHistory?.scores ? Math.round(grad.lessonScore(latestHistory.scores) * 10) / 10 : null,
+            scores: latestHistory?.scores || null,
+            readiness: grad.readinessByTrack(rState),
+            levelUp: grad.checkLevelUp(rState),
+            languageStage: rState.languageStage,
+            toReview: rState.toReview.slice(0, 3),
+            speechMetrics,
+          }
+        }
 
         // Update streak
         try {
@@ -287,6 +331,7 @@ async function consolidateSessionErrors(sessionId) {
         summary,
         learnerDidWell,
         oneThingToFix,
+        courseEvaluation,
         metrics: {
           wpm,
           paceRating,

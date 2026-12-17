@@ -46,6 +46,10 @@ function createSessionState({
 		mode: mode || 'practice',
 		turns: [],
 		loggedErrors: [],
+		loggedAttempts: [],
+		courseType: null,
+		coursePlan: null,
+		courseEvaluation: null,
 		currentAiText: '',
 		currentUserText: '',
 		turnSequence: 0,
@@ -69,6 +73,13 @@ function countUserWords(state) {
 	return state.turns
 		.filter((t) => t.speaker === 'user' && t.content)
 		.reduce((acc, t) => acc + t.content.trim().split(/\s+/).filter(Boolean).length, 0)
+}
+
+function collectLearnerTranscript(state) {
+	return (state.turns || [])
+		.filter((t) => t.speaker === 'user' && t.content)
+		.map((t) => t.content)
+		.join(' ')
 }
 
 function pushAudioChunk(state, { source, data, mimeType, fallbackRate }) {
@@ -144,7 +155,10 @@ function takeTutorTurn(state) {
  */
 function canEndSession(state, reason, now = Date.now()) {
 	const durationSec = sessionDurationSec(state, now)
-	const isUserRequested = state.userRequestedEnd || reason === 'user_requested'
+	const isUserRequested =
+		state.userRequestedEnd ||
+		reason === 'user_requested' ||
+		reason === 'learner_stopped'
 	return {
 		allowed: isUserRequested || durationSec >= MIN_COMPLETION_SECONDS,
 		durationSec,
@@ -183,6 +197,7 @@ module.exports = {
 	createSessionState,
 	sessionDurationSec,
 	countUserWords,
+	collectLearnerTranscript,
 	appendUserAudioChunk,
 	appendAiAudioChunk,
 	takeUserTurn,

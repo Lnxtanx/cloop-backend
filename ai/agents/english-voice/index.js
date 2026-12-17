@@ -15,7 +15,22 @@
  */
 
 const { createEnglishVoiceAgent, LEGACY_ASSESSMENT_PROMPT } = require('./agent')
-const { buildSessionPrompt, sanitizePrompt, paceForLevel, COURSE_CATALOG } = require('./prompts')
+const {
+	buildSessionPrompt,
+	sanitizePrompt,
+	paceForLevel,
+	COURSE_CATALOG,
+	GIG_TOOLS,
+	GRAD_TOOLS,
+	resolveLocalLanguage,
+	speechLanguageCode,
+	isBilingual,
+	startingLanguageStage,
+	nextLanguageStage,
+	languageMixBlock,
+	SPEECH_SPEEDS,
+} = require('./prompts')
+const courses = require('./courses')
 const { LOG_ERROR_TOOL, ERROR_TYPES, ERROR_CATEGORIES } = require('./tools/voice-tools')
 const { LEGACY_EVALUATION_TOOL } = require('./tools/legacy-assessment-tools')
 const pcm = require('./audio/pcm')
@@ -33,9 +48,19 @@ module.exports = {
 	sanitizePrompt,
 	paceForLevel,
 	COURSE_CATALOG,
+	courses,
+	resolveLocalLanguage,
+	speechLanguageCode,
+	isBilingual,
+	startingLanguageStage,
+	nextLanguageStage,
+	languageMixBlock,
+	SPEECH_SPEEDS,
 
 	// Tool declarations
 	LOG_ERROR_TOOL,
+	GIG_TOOLS,
+	GRAD_TOOLS,
 	ERROR_TYPES,
 	ERROR_CATEGORIES,
 	LEGACY_EVALUATION_TOOL,

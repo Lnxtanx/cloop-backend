@@ -6,6 +6,7 @@ const { JWT_SECRET } = require('../../middleware/auth');
 const { requireWalletBalance } = require('../../services/billing/wallet-service');
 const { generateEnglishTopicChatResponse, generateEnglishTopicGreeting } = require('../../services/ai/english-topic-chat');
 const { COURSE_CATALOG } = require('../../ai/agents/english-voice/prompts');
+const { gig, grad } = require('../../ai/agents/english-voice/courses');
 
 // Middleware to extract user from JWT token
 function authMiddleware(req, res, next) {
@@ -52,6 +53,98 @@ async function resolveEnglishTopic({ topicId, trackKey, chapterKey }) {
         track = catTrack;
         chapter = topicIdStr.slice(catTrack.length + 1);
         break;
+      }
+    }
+  }
+
+  // 0. Resolve Two-Course Curriculum Topics (Gig Workers + Graduates)
+  const rawTrack = String(track || '').trim();
+  const rawChapter = String(chapter || '').trim();
+  if (rawTrack.startsWith('gig_role_')) {
+    const roleKey = gig.cleanRoleKey(rawTrack.slice('gig_role_'.length));
+    const role = gig.GIG_CURRICULUM.roles[roleKey];
+    const moment =
+      role.situations.find((s) => s.key === rawChapter) ||
+      (rawChapter === 'first_words' ? gig.GIG_CURRICULUM.firstWords : null) ||
+      (rawChapter === 'everyday_replies' ? gig.GIG_CURRICULUM.everydayReplies : null) ||
+      role.situations[0];
+    const sentences = (moment?.say || []).slice(0, 5);
+    return {
+      id: `gig_role_${roleKey}_${moment.key}`,
+      numericId: null,
+      trackKey: `gig_role_${roleKey}`,
+      chapterKey: moment.key,
+      title: `${role.name}: ${moment.title}`,
+      trackTitle: `Gig Workers — ${role.name}`,
+      description: `Practice writing simple work English for "${moment.title}". Key words: ${role.words.slice(0, 6).join(', ')}. Target lines: ${sentences.join(' | ')}`,
+      goals: sentences.map((line, idx) => ({
+        id: idx + 1,
+        title: `Say & write cleanly: "${line}"`,
+        description: `Use this practical sentence in a real ${role.learner} situation`,
+        order: idx + 1,
+        is_completed: false,
+      })),
+      isDbEntity: false,
+    };
+  }
+
+  if (rawTrack.startsWith('grad_')) {
+    const gradTrack = rawTrack.slice('grad_'.length);
+    if (grad.TRACKS.includes(gradTrack)) {
+      let picked = null;
+      let trackLabel = grad.TRACK_NAMES[gradTrack] || 'Graduate English';
+      let targetDesc = '';
+      let goalLines = [];
+
+      if (gradTrack === 'interview') {
+        picked =
+          grad.CURRICULUM.interview.find((q) => q.key === rawChapter) ||
+          grad.CURRICULUM.interview[0];
+        targetDesc = `Mock Interview question: "${picked.q}". Good answer shape: ${picked.shape}`;
+        goalLines = [
+          `Answer directly: "${picked.q}"`,
+          `Follow answer structure: ${picked.shape}`,
+          'Handle one interviewer follow-up clearly without fillers',
+        ];
+      } else if (gradTrack === 'roles') {
+        for (const roleItem of grad.ROLE_LIST) {
+          const sit = roleItem.data.situations.find((s) => `${roleItem.sector}.${roleItem.role}.${s.key}` === rawChapter || s.key === rawChapter);
+          if (sit) {
+            picked = sit;
+            trackLabel = `${roleItem.roleName} (${roleItem.sectorName})`;
+            targetDesc = `Role scenario (${roleItem.roleName}, AI plays ${sit.aiPlays}): ${sit.title}. Useful phrases: ${sit.phrases.join(' | ')}`;
+            goalLines = sit.phrases.slice(0, 3).map((p) => `Practise phrase: "${p}"`);
+            break;
+          }
+        }
+      } else {
+        const pool =
+          gradTrack === 'presentations'
+            ? [...grad.CURRICULUM.presentations.intermediate, ...grad.CURRICULUM.presentations.advanced]
+            : [...grad.CURRICULUM[gradTrack].basic, ...grad.CURRICULUM[gradTrack].intermediate, ...grad.CURRICULUM[gradTrack].advanced];
+        picked = pool.find((u) => u.key === rawChapter) || pool[0];
+        targetDesc = `${trackLabel} — "${picked.title}". ${picked.scenario || picked.task || ''}. Useful phrases: ${(picked.phrases || []).join(' | ')}`;
+        goalLines = (picked.phrases || []).slice(0, 3).map((p) => `Practise phrase: "${p}"`);
+      }
+
+      if (picked) {
+        return {
+          id: `${rawTrack}_${picked.key}`,
+          numericId: null,
+          trackKey: rawTrack,
+          chapterKey: picked.key,
+          title: picked.title || picked.q || trackLabel,
+          trackTitle: `Graduates — ${trackLabel}`,
+          description: targetDesc,
+          goals: goalLines.map((title, idx) => ({
+            id: idx + 1,
+            title,
+            description: title,
+            order: idx + 1,
+            is_completed: false,
+          })),
+          isDbEntity: false,
+        };
       }
     }
   }
