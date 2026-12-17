@@ -1,7 +1,9 @@
 const { Resend } = require('resend');
 const { isValidEmail, isSyntheticGuestEmail } = require('../../lib/contact-utils');
 
-const DEFAULT_FROM_EMAIL = 'Cloop <noreply@cloopapp.com>';
+const DEFAULT_FROM_EMAIL = 'Cloop <vivek@cloopapp.com>';
+const DEFAULT_REPLY_TO = 'vivek@cloopapp.com';
+const DEFAULT_SUPPORT_EMAIL = 'vivek@cloopapp.com';
 const EMAIL_SEND_TIMEOUT_MS = 8000;
 
 function escapeHtml(text) {
@@ -21,6 +23,8 @@ function buildGuestIdEmailContent({ name, guestId, isEnglishApp = false }) {
 	const loginUrl = isEnglishApp
 		? (process.env.ENGLISH_FRONTEND_URL || 'https://english.cloopapp.com').replace(/\/+$/, '')
 		: (process.env.FRONTEND_URL || 'https://learn.cloopapp.com').replace(/\/+$/, '');
+	const supportEmail = String(process.env.SUPPORT_EMAIL || DEFAULT_SUPPORT_EMAIL).trim();
+	const safeSupportEmail = escapeHtml(supportEmail);
 
 	const subject = `Your ${brandName} Guest ID: ${guestId}`;
 	const text = [
@@ -31,6 +35,8 @@ function buildGuestIdEmailContent({ name, guestId, isEnglishApp = false }) {
 		`Your Guest ID: ${guestId}`,
 		'',
 		`You can sign in anytime at ${loginUrl} using your Guest ID, registered email, or phone number.`,
+		'',
+		`Need help? Reply to this email or write to ${supportEmail}.`,
 		'',
 		'Happy learning,',
 		`Team ${brandName}`,
@@ -77,7 +83,8 @@ function buildGuestIdEmailContent({ name, guestId, isEnglishApp = false }) {
             </td>
           </tr>
           <tr>
-            <td style="padding:16px 28px;border-top:1px solid #f4f4f5;font-size:12px;color:#71717a;">
+            <td style="padding:16px 28px;border-top:1px solid #f4f4f5;font-size:12px;color:#71717a;line-height:1.5;">
+              Need help? Reply directly to this email or contact <a href="mailto:${safeSupportEmail}" style="color:#18181b;font-weight:600;text-decoration:underline;">${safeSupportEmail}</a>.<br />
               If you did not create this account, you can safely ignore this email.
             </td>
           </tr>
@@ -107,6 +114,7 @@ async function sendGuestIdEmail({ to, name, guestId, isEnglishApp = false }) {
 	}
 
 	const from = String(process.env.RESEND_FROM_EMAIL || DEFAULT_FROM_EMAIL).trim();
+	const replyTo = String(process.env.RESEND_REPLY_TO || DEFAULT_REPLY_TO).trim();
 	const { subject, text, html } = buildGuestIdEmailContent({ name, guestId, isEnglishApp });
 
 	try {
@@ -119,6 +127,7 @@ async function sendGuestIdEmail({ to, name, guestId, isEnglishApp = false }) {
 			{
 				from,
 				to: recipient,
+				...(replyTo ? { replyTo } : {}),
 				subject,
 				html,
 				text,

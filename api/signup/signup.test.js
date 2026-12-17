@@ -167,7 +167,9 @@ test.beforeEach(() => {
   sentEmails = [];
   mockResendResult = { data: { id: 're_msg_123' }, error: null };
   process.env.RESEND_API_KEY = 're_test_mock_key';
-  process.env.RESEND_FROM_EMAIL = 'Cloop <noreply@cloopapp.com>';
+  process.env.RESEND_FROM_EMAIL = 'Cloop <vivek@cloopapp.com>';
+  process.env.RESEND_REPLY_TO = 'vivek@cloopapp.com';
+  process.env.SUPPORT_EMAIL = 'vivek@cloopapp.com';
 });
 
 test('POST /api/signup rejects missing or invalid email with 400', async () => {
@@ -214,7 +216,10 @@ test('POST /api/signup creates user with real email, phone, guest_id, and emails
   assert.equal(body.emailSent, true);
   assert.equal(body.emailError, null);
   assert.equal(sentEmails.length, 1);
+  assert.equal(sentEmails[0].payload.from, 'Cloop <vivek@cloopapp.com>');
+  assert.equal(sentEmails[0].payload.replyTo, 'vivek@cloopapp.com');
   assert.equal(sentEmails[0].payload.to, 'aarav@example.com');
+  assert.ok(sentEmails[0].payload.html.includes('vivek@cloopapp.com'));
   assert.ok(sentEmails[0].payload.html.includes(body.guestId));
   assert.ok(sentEmails[0].payload.text.includes(body.guestId));
 });
