@@ -23,6 +23,8 @@ const {
 	GIG_TOOLS,
 	GRAD_TOOLS,
 	resolveLocalLanguage,
+	resolveSpeakingRate,
+	SPEAKING_RATES,
 	speechLanguageCode,
 	isBilingual,
 	startingLanguageStage,
@@ -34,6 +36,7 @@ const courses = require('./courses')
 const { LOG_ERROR_TOOL, ERROR_TYPES, ERROR_CATEGORIES } = require('./tools/voice-tools')
 const { LEGACY_EVALUATION_TOOL } = require('./tools/legacy-assessment-tools')
 const pcm = require('./audio/pcm')
+const { createPcmTimeStretcher } = require('./audio/time-stretch')
 const { uploadConversationAudio } = require('./audio/upload')
 const sessionState = require('./state/session-state')
 const { consolidateSessionErrors, processAssessment, DIMENSION_WEIGHTS, DIMENSIONS } = require('./evaluation')
@@ -50,6 +53,8 @@ module.exports = {
 	COURSE_CATALOG,
 	courses,
 	resolveLocalLanguage,
+	resolveSpeakingRate,
+	SPEAKING_RATES,
 	speechLanguageCode,
 	isBilingual,
 	startingLanguageStage,
@@ -67,6 +72,7 @@ module.exports = {
 
 	// Audio + state helpers
 	pcm,
+	createPcmTimeStretcher,
 	uploadConversationAudio,
 	sessionState,
 

@@ -10,13 +10,19 @@
 const START_STAGE_BY_LEVEL = { basic: 1, intermediate: 2, advanced: 3 }
 const SESSIONS_TO_PROMOTE = 2
 
+const SPEAKING_RATES = Object.freeze({
+  basic: 0.8,
+  intermediate: 0.9,
+  advanced: 1.0,
+})
+
 const SPEECH_SPEEDS = {
   basic:
-    'SLOW — about 90-100 words a minute. Short, simple sentences, every word clear, and a full pause between sentences. Never run two sentences together. Pause before any English sentence you want them to repeat.',
+    'SLOW (0.8x pace — about 90-100 words a minute). Short, simple sentences, every word crisp, and a full pause between sentences. Never run two sentences together. Pause before any English sentence you want them to repeat.',
   intermediate:
-    'MEDIUM — about 120-130 words a minute. Unhurried and clear, with a short pause between sentences.',
+    'MEDIUM (0.9x pace — about 115-125 words a minute). Unhurried and clear, with a short pause between sentences.',
   advanced:
-    'NORMAL — natural conversational speed, about 150-160 words a minute, the way people talk in a normal conversation.',
+    'NORMAL (1.0x pace — natural conversational speed, about 145-160 words a minute, the way people talk in a normal conversation).',
 }
 
 const LANGUAGE_CODES = {
@@ -60,8 +66,24 @@ const LANGUAGE_CODES = {
 function normaliseLevel(value) {
   const l = String(value || '').toLowerCase()
   if (/adv|fluent|c1|c2/.test(l)) return 'advanced'
-  if (/inter|b1|b2/.test(l)) return 'intermediate'
+  if (/inter|b1|b2|workplace/.test(l)) return 'intermediate'
   return 'basic'
+}
+
+/**
+ * Resolve numeric audio playback rate for a voice session:
+ *   - Gig Workers : 0.8 (beginner pace)
+ *   - Graduate / General Basic        : 0.8
+ *   - Graduate / General Intermediate : 0.9
+ *   - Graduate / General Advanced     : 1.0
+ */
+function resolveSpeakingRate({ courseType = 'legacy', coursePlan = null, learnerProfile = {} } = {}) {
+  if (courseType === 'gig') return SPEAKING_RATES.basic
+  const levelKey =
+    courseType === 'graduate' && coursePlan?.level
+      ? normaliseLevel(coursePlan.level)
+      : normaliseLevel(learnerProfile.speechSpeed || learnerProfile.englishLevel)
+  return SPEAKING_RATES[levelKey] || SPEAKING_RATES.basic
 }
 
 /**
@@ -195,9 +217,11 @@ RULES AT EVERY STAGE:
 module.exports = {
   START_STAGE_BY_LEVEL,
   SESSIONS_TO_PROMOTE,
+  SPEAKING_RATES,
   SPEECH_SPEEDS,
   LANGUAGE_CODES,
   normaliseLevel,
+  resolveSpeakingRate,
   speechSpeedLine,
   resolveLocalLanguage,
   speechLanguageCode,

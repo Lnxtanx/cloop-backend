@@ -58,9 +58,9 @@ function sanitizePrompt(text) {
 /** Delivery pace text from the learner's level. */
 function paceForLevel(level) {
   const l = String(level || '').toLowerCase()
-  if (/adv|fluent|c1|c2/.test(l)) return 'Speak at a normal, natural speed.'
-  if (/inter|b1|b2/.test(l)) return 'Speak at a medium, unhurried speed.'
-  return 'Speak slowly and gently, with a clear pause between each sentence (this learner is at an early level).'
+  if (/adv|fluent|c1|c2/.test(l)) return 'Speak at a normal, natural conversational speed (1.0x).'
+  if (/inter|b1|b2|workplace/.test(l)) return 'Speak at a medium, slightly unhurried speed (0.9x pace), with short pauses between sentences.'
+  return 'Speak slowly and clearly (0.8x pace), using short sentences with a gentle pause after each sentence.'
 }
 
 // ============================================================

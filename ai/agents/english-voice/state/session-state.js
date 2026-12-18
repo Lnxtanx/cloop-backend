@@ -50,6 +50,7 @@ function createSessionState({
 		courseType: null,
 		coursePlan: null,
 		courseEvaluation: null,
+		speakingRate: 1.0,
 		currentAiText: '',
 		currentUserText: '',
 		turnSequence: 0,
@@ -100,8 +101,8 @@ function appendUserAudioChunk(state, { data, mimeType } = {}) {
 	return pushAudioChunk(state, { source: 'user', data, mimeType, fallbackRate: 16000 })
 }
 
-function appendAiAudioChunk(state, { data, mimeType } = {}) {
-	state.aiAudioChunksCount++
+function appendAiAudioChunk(state, { data, mimeType, countForTokens = true } = {}) {
+	if (countForTokens) state.aiAudioChunksCount++
 	if (!data) return null
 	return pushAudioChunk(state, { source: 'ai', data, mimeType, fallbackRate: 24000 })
 }

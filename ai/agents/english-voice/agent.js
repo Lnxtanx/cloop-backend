@@ -19,10 +19,12 @@
 
 const { MODELS, createLiveSession } = require('../../providers/gemini')
 const { buildSessionPrompt } = require('./prompts')
-const { resolveLocalLanguage } = require('./prompts/language-ladder')
+const { resolveLocalLanguage, resolveSpeakingRate } = require('./prompts/language-ladder')
 const { LOG_ERROR_TOOL, GIG_TOOLS, GRAD_TOOLS } = require('./tools/voice-tools')
 const { gig, grad, parseCourseSelection } = require('./courses')
 const { LEGACY_EVALUATION_TOOL } = require('./tools/legacy-assessment-tools')
+const { parsePcmRate } = require('./audio/pcm')
+const { createPcmTimeStretcher } = require('./audio/time-stretch')
 const { uploadConversationAudio: defaultUploadConversationAudio } = require('./audio/upload')
 const {
 	createSessionState,
@@ -52,6 +54,8 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 	const uploadConversationAudio = deps.uploadConversationAudio || defaultUploadConversationAudio
 	const createLiveSessionImpl = deps.createLiveSession || createLiveSession
 	let geminiSession = deps.geminiSession || null
+	let aiStretcher = null
+	let lastAiMimeType = 'audio/pcm;rate=24000'
 
 	function getPrisma() {
 		return deps.prisma || require('../../../lib/prisma')
@@ -122,6 +126,9 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 			const plan = gig.planGigSession(roleKey, gigPrefs, { momentKey })
 			state.courseType = 'gig'
 			state.coursePlan = plan
+			state.speakingRate = resolveSpeakingRate({ courseType: 'gig', coursePlan: plan, learnerProfile })
+			aiStretcher = createPcmTimeStretcher({ rate: state.speakingRate, sampleRate: 24000 })
+			console.log(`🎚️ [EnglishVoice] Session ${state.sessionId} tutor speaking rate: ${state.speakingRate}x (course=gig, role=${roleKey})`)
 			return {
 				systemInstruction: gig.buildGigSystemPrompt(roleKey, learnerProfile, plan),
 				tools: [GIG_TOOLS],
@@ -149,6 +156,9 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 			})
 			state.courseType = 'graduate'
 			state.coursePlan = plan
+			state.speakingRate = resolveSpeakingRate({ courseType: 'graduate', coursePlan: plan, learnerProfile })
+			aiStretcher = createPcmTimeStretcher({ rate: state.speakingRate, sampleRate: 24000 })
+			console.log(`🎚️ [EnglishVoice] Session ${state.sessionId} tutor speaking rate: ${state.speakingRate}x (course=graduate, level=${plan.level})`)
 			return {
 				systemInstruction: grad.buildGraduateSystemPrompt(plan, learnerProfile, cv),
 				tools: [GRAD_TOOLS],
@@ -157,6 +167,9 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 
 		state.courseType = 'legacy'
 		state.coursePlan = null
+		state.speakingRate = resolveSpeakingRate({ courseType: 'legacy', learnerProfile })
+		aiStretcher = createPcmTimeStretcher({ rate: state.speakingRate, sampleRate: 24000 })
+		console.log(`🎚️ [EnglishVoice] Session ${state.sessionId} tutor speaking rate: ${state.speakingRate}x (course=legacy, level=${learnerProfile.speechSpeed || learnerProfile.englishLevel || 'Beginner'})`)
 		return {
 			systemInstruction: buildSessionPrompt(state.trackKey, state.chapterKey, state.mode, learnerProfile),
 			tools: [LOG_ERROR_TOOL],
@@ -259,9 +272,37 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 		return false // stop processing the remainder of this message (legacy early return)
 	}
 
+	function flushAiStretcher() {
+		if (!aiStretcher || aiStretcher.isPassthrough) return
+		const tail = aiStretcher.flush()
+		if (tail && tail.length >= 2) {
+			const tailB64 = tail.toString('base64')
+			appendAiAudioChunk(state, { data: tailB64, mimeType: lastAiMimeType, countForTokens: false })
+			sendToClient({ type: 'audio', data: tailB64, mimeType: lastAiMimeType })
+		}
+	}
+
 	async function onAudio({ data, mimeType }) {
-		appendAiAudioChunk(state, { data, mimeType })
-		sendToClient({ type: 'audio', data, mimeType })
+		if (mimeType) lastAiMimeType = mimeType
+		if (!state.isVoiceSession || !aiStretcher || aiStretcher.isPassthrough || !data) {
+			appendAiAudioChunk(state, { data, mimeType })
+			sendToClient({ type: 'audio', data, mimeType })
+			return
+		}
+
+		const sampleRate = parsePcmRate(mimeType, 24000)
+		if (aiStretcher.sampleRate !== sampleRate) {
+			flushAiStretcher()
+			aiStretcher = createPcmTimeStretcher({ rate: state.speakingRate, sampleRate })
+		}
+
+		state.aiAudioChunksCount++
+		const stretched = aiStretcher.push(Buffer.from(data, 'base64'))
+		if (stretched && stretched.length >= 2) {
+			const stretchedB64 = stretched.toString('base64')
+			appendAiAudioChunk(state, { data: stretchedB64, mimeType, countForTokens: false })
+			sendToClient({ type: 'audio', data: stretchedB64, mimeType })
+		}
 	}
 
 	async function onModelText(text) {
@@ -287,6 +328,7 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 	}
 
 	async function onTurnComplete() {
+		flushAiStretcher()
 		const turn = takeTutorTurn(state)
 		if (turn) {
 			console.log(`\n💬 [Tutor Turn ${turn.sequence}]: "${turn.content}"`)
@@ -302,6 +344,7 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 
 	async function onInterrupted() {
 		console.log('⚡ [EnglishVoice] Interruption detected from user speech')
+		if (aiStretcher) aiStretcher.reset()
 		sendToClient({ type: 'interrupted' })
 		state.currentAiText = ''
 	}
@@ -598,6 +641,7 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 
 				try {
 					const prisma = getPrisma()
+					flushAiStretcher()
 
 					// Upload full conversation (user + AI) audio to S3 if chunks exist
 					let uploadedAudioUrl = null
