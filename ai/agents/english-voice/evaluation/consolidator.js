@@ -357,6 +357,31 @@ async function consolidateSessionErrors(sessionId) {
   return promise
 }
 
+async function resolveGigSupportLanguage(session) {
+  const parsedCourse = parseCourseSelection(session.track_key, session.session_mode)
+  if (parsedCourse.course !== 'gig') return null
+
+  const clean = (val) => {
+    const s = String(val || '').trim()
+    if (!s || s.toLowerCase() === 'english' || s.toLowerCase() === 'none') return null
+    return s
+  }
+
+  const fromUser = clean(session.user?.second_language) || clean(session.user?.preferred_language)
+  if (fromUser) return fromUser
+
+  if (session.user_id) {
+    const profile = await prisma.learner_profiles.findUnique({
+      where: { user_id: session.user_id },
+      select: { native_language: true, track_preferences: true },
+    }).catch(() => null)
+    const fromProfile = clean(profile?.native_language) || clean(profile?.track_preferences?.supportLanguage)
+    if (fromProfile) return fromProfile
+  }
+
+  return null
+}
+
 /**
  * Call Gemini Flash to analyze conversation turns. Token telemetry is handled
  * by the provider (featureArea/subFeature below).
@@ -371,6 +396,11 @@ async function runAiTranscriptAnalysis(turns, session) {
 
   if (!formattedTranscript || formattedTranscript.length < 10) return null
 
+  const supportLang = await resolveGigSupportLanguage(session)
+  const languageDirective = supportLang
+    ? `\nFEEDBACK LANGUAGE REQUIREMENT:\n- Write "learner_did_well", "one_thing_to_fix", "summary_paragraph", and every "explanation" in simple, everyday ${supportLang} (using ${supportLang}'s own script, friendly and encouraging, with zero grammar jargon).\n- Keep the English words/sentences inside "said", "correct", "target_word", and quoted English examples inside the ${supportLang} sentences in English so the learner sees the exact English words to practise.`
+    : ''
+
   const prompt = `You are an expert English language coach in India. Analyze the following practice conversation transcript between the Cloop Tutor and the Learner.
 
 TRANSCRIPT:
@@ -382,26 +412,27 @@ SESSION CONTEXT:
 - Track: ${session.track_key || 'General Practice'}
 - Chapter: ${session.chapter_key || 'Free Conversation'}
 - Spoken Duration: ${session.duration_seconds || 0} seconds
+${languageDirective}
 
 YOUR TASK:
 Analyze what the LEARNER said and produce real, constructive feedback.
 1. Identify all grammar, word choice, Indian-English phrasing, and sentence structure errors the learner made.
 2. Formulate one specific thing the learner did well based on their actual words.
 3. Formulate one specific thing to fix with their own example.
-4. Write a warm 60-80 word spoken summary paragraph in simple, encouraging English (second person: "You spoke...").
+4. Write a warm 60-80 word spoken summary paragraph in ${supportLang ? `simple, encouraging ${supportLang}` : 'simple, encouraging English'} (second person).
 
 Respond ONLY with valid JSON in this exact structure:
 {
-  "learner_did_well": "Specific positive observation based on what they said",
-  "one_thing_to_fix": "Specific error to fix: You said \\"...\\", say \\"...\\"",
-  "summary_paragraph": "60-80 word spoken paragraph summarizing the session",
+  "learner_did_well": "${supportLang ? `Specific positive observation in ${supportLang} based on what they said` : 'Specific positive observation based on what they said'}",
+  "one_thing_to_fix": "${supportLang ? `Specific fix in ${supportLang} quoting their English phrase` : 'Specific error to fix: You said \\"...\\", say \\"...\\"'}",
+  "summary_paragraph": "${supportLang ? `60-80 word warm summary paragraph in ${supportLang}` : '60-80 word spoken paragraph summarizing the session'}",
   "detected_errors": [
     {
       "type": "grammar | word_choice | sentence_shape | sound_swap | indian_english",
-      "said": "exact phrase learner said",
+      "said": "exact English phrase learner said",
       "correct": "natural correct English version",
-      "target_word": "optional specific word",
-      "explanation": "concise plain English explanation (no grammatical jargon)",
+      "target_word": "optional specific English word",
+      "explanation": "${supportLang ? `concise everyday explanation in ${supportLang} (no grammatical jargon)` : 'concise plain English explanation (no grammatical jargon)'}",
       "severity": "blocks_understanding | sounds_non_native | minor"
     }
   ]
