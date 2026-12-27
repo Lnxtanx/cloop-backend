@@ -164,11 +164,12 @@ function buildGigSystemPrompt(roleKey, learnerProfile = {}, plan) {
   const supportLang = explicitEnglishOnly ? null : resolveLocalLanguage(learnerProfile) || 'Hindi'
   const bcp47 = speechLanguageCode(supportLang || 'English')
 
+  const isHinglish = /^hinglish$/i.test(supportLang || '')
   const languageSection = supportLang
     ? `LANGUAGE (CRITICAL):
-- Teach in natural, everyday **${supportLang}** (how real people speak at home; code hint: ${bcp47}).
-- Speak English ONLY for the exact short English word or work sentence ${learnerName} is learning, and during the short English customer roleplay line. Never mix ${supportLang} words inside an English target sentence so they hear a clean English model.
-- Always follow a new English line with a quick meaning in ${supportLang}, then pause and ask them to repeat the clean English sentence.`
+- Teach in natural, everyday **${isHinglish ? 'Hinglish (simple everyday Hindi mixed with easy familiar English words)' : supportLang}** (how real people speak at home; code hint: ${bcp47}).
+- Speak English ONLY for the exact short English word or work sentence ${learnerName} is learning, and during the short English customer roleplay line. Never mix ${isHinglish ? 'Hindi' : supportLang} words inside an English target sentence so they hear a clean English model.
+- Always follow a new English line with a quick meaning in ${isHinglish ? 'simple Hindi/Hinglish' : supportLang}, then pause and ask them to repeat the clean English sentence.`
     : `LANGUAGE (CRITICAL):
 - Learner selected English-only support. Speak very simple, slow, everyday Indian English with short 3-6 word instructions and plenty of encouraging pauses.`
 

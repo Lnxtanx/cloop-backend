@@ -27,6 +27,7 @@ const SPEECH_SPEEDS = {
 
 const LANGUAGE_CODES = {
   hindi: 'hi-IN',
+  hinglish: 'hi-IN',
   marathi: 'mr-IN',
   tamil: 'ta-IN',
   telugu: 'te-IN',

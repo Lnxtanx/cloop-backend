@@ -397,8 +397,12 @@ async function runAiTranscriptAnalysis(turns, session) {
   if (!formattedTranscript || formattedTranscript.length < 10) return null
 
   const supportLang = await resolveGigSupportLanguage(session)
+  const isHinglish = /^hinglish$/i.test(supportLang || '')
+  const langStyleHint = isHinglish
+    ? 'Hinglish (simple conversational Hindi written strictly in Roman/English letters like "Aapne achha bola", NOT Devanagari script)'
+    : supportLang
   const languageDirective = supportLang
-    ? `\nFEEDBACK LANGUAGE REQUIREMENT:\n- Write "learner_did_well", "one_thing_to_fix", "summary_paragraph", and every "explanation" in simple, everyday ${supportLang} (using ${supportLang}'s own script, friendly and encouraging, with zero grammar jargon).\n- Keep the English words/sentences inside "said", "correct", "target_word", and quoted English examples inside the ${supportLang} sentences in English so the learner sees the exact English words to practise.`
+    ? `\nFEEDBACK LANGUAGE REQUIREMENT:\n- Write "learner_did_well", "one_thing_to_fix", "summary_paragraph", and every "explanation" in simple, everyday ${langStyleHint} (friendly and encouraging, with zero grammar jargon).\n- Keep the English words/sentences inside "said", "correct", "target_word", and quoted English examples inside the ${supportLang} sentences in English so the learner sees the exact English words to practise.`
     : ''
 
   const prompt = `You are an expert English language coach in India. Analyze the following practice conversation transcript between the Cloop Tutor and the Learner.
