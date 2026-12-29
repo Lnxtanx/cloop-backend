@@ -399,6 +399,8 @@ async function runAiTranscriptAnalysis(turns, session) {
 
   if (!formattedTranscript || formattedTranscript.length < 10) return null
 
+  const parsedCourse = parseCourseSelection(session.track_key, session.session_mode)
+  const isGig = parsedCourse.course === 'gig'
   const supportLang = await resolveGigSupportLanguage(session)
   const isHinglish = /^hinglish$/i.test(supportLang || '')
   const langStyleHint = isHinglish
@@ -408,7 +410,55 @@ async function runAiTranscriptAnalysis(turns, session) {
     ? `\nFEEDBACK LANGUAGE REQUIREMENT:\n- Write "learner_did_well", "one_thing_to_fix", "summary_paragraph", and every "explanation" in simple, everyday ${langStyleHint} (friendly and encouraging, with zero grammar jargon).\n- Keep the English words/sentences inside "said", "correct", "target_word", and quoted English examples inside the ${supportLang} sentences in English so the learner sees the exact English words to practise.`
     : ''
 
-  const prompt = `You are an expert English language coach in India. Analyze the following practice conversation transcript between the Cloop Tutor and the Learner.
+  const liveAttempts = Array.isArray(session.attempt_log) ? session.attempt_log : []
+  const attemptsBlock =
+    isGig && liveAttempts.length > 0
+      ? `\nLIVE AUDIO ATTEMPTS RECORDED DURING THE CALL (trust these over noisy speech-to-text):\n${liveAttempts
+          .map(
+            (a) =>
+              `- [${a.step || 'work'}] target="${a.item || ''}" | heard="${a.learner_said || ''}" | result=${a.result || ''} | issue=${a.issue || 'none'} | tries=${a.tries || 1}${a.sound_note ? ` | sound_note="${a.sound_note}"` : ''}`
+          )
+          .join('\n')}\n`
+      : ''
+
+  const prompt = isGig
+    ? `You are a warm, practical spoken-English coach for everyday gig workers in India (drivers, delivery partners, technicians, store staff, etc.). Evaluate this beginner work-English voice session — do NOT grade it like a corporate interview or grammar essay.
+
+TRANSCRIPT (for context only — speech-to-text may mishear beginner accents):
+---
+${formattedTranscript}
+---
+${attemptsBlock}
+SESSION CONTEXT:
+- Role / Track: ${session.track_key || 'gig'}
+- Work Moment: ${session.chapter_key || 'auto'}
+- Spoken Duration: ${session.duration_seconds || 0} seconds
+${languageDirective}
+
+YOUR TASK:
+1. Respect short polite work phrases like "OK, sir.", "Sorry, sir.", "One minute, please." — NEVER flag them as too short or grammatically incomplete.
+2. Focus ONLY on practical clarity, politeness, missing key words, and sound issues that stop a customer from understanding (prioritizing the live audio attempts above when present).
+3. Formulate one genuine, encouraging thing the learner did well.
+4. Formulate one simple, practical phrase to practise next time (quoting the exact English work phrase).
+5. Write a warm 50-70 word summary paragraph in ${supportLang ? `simple, everyday ${supportLang}` : 'simple, encouraging English'} (second person, zero grammar jargon).
+
+Respond ONLY with valid JSON in this exact structure:
+{
+  "learner_did_well": "${supportLang ? `One positive observation in ${supportLang}` : 'One positive observation'}",
+  "one_thing_to_fix": "${supportLang ? `One simple fix in ${supportLang} quoting the English phrase` : 'One simple fix quoting the English phrase'}",
+  "summary_paragraph": "${supportLang ? `50-70 word encouraging summary in ${supportLang}` : '50-70 word encouraging summary'}",
+  "detected_errors": [
+    {
+      "type": "sound_swap | word_choice | unclear | word_stress",
+      "said": "what the learner actually said (English)",
+      "correct": "clean polite work-English version",
+      "target_word": "optional specific English word",
+      "explanation": "${supportLang ? `very simple everyday tip in ${supportLang} (no grammar terms)` : 'very simple everyday tip (no grammar terms)'}",
+      "severity": "blocks_understanding | minor"
+    }
+  ]
+}`
+    : `You are an expert English language coach in India. Analyze the following practice conversation transcript between the Cloop Tutor and the Learner.
 
 TRANSCRIPT:
 ---

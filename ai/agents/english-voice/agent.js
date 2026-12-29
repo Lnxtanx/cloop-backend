@@ -180,8 +180,8 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 		if (state.courseType === 'gig') {
 			const lang = resolveLocalLanguage(learnerProfile)
 			return lang
-				? `Hello! Please greet me warmly in simple ${lang} and start today's short work-English lesson.`
-				: `Hello! Please greet me warmly in very simple slow English and start today's short work-English lesson.`
+				? `Hello! Please greet me warmly in 1 short sentence in simple ${lang}, introduce only the first word or phrase to practise today, ask me to repeat it, and then wait for me to speak.`
+				: `Hello! Please greet me warmly in 1 short sentence in very simple slow English, introduce only the first word or phrase to practise today, ask me to repeat it, and then wait for me to speak.`
 		}
 		if (state.courseType === 'graduate') {
 			return 'Hello! I am ready for my 8-minute career English lesson. Please start the warm-up.'
