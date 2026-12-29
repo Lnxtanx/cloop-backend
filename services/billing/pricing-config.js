@@ -133,6 +133,7 @@ async function getLivePricingConfig(options = {}) {
         bonus_inr: Number(p.bonus_inr || 0),
         currency: p.currency || 'INR',
         description: p.description || '',
+        platform: String(p.platform || 'school').toLowerCase(),
         is_active: Boolean(p.is_active),
         sort_order: Number(p.sort_order || 0),
       })),
@@ -278,8 +279,28 @@ async function updateModelPricingRate(rateId, patch = {}, prismaClient = prisma)
   };
 }
 
+function filterPacksByPlatform(packs = [], platform = null) {
+  const clean = String(platform || '').trim().toLowerCase();
+  if (clean === 'all') {
+    return [...packs].sort((a, b) => a.amount_paise - b.amount_paise);
+  }
+  const target = clean === 'bolstar' || clean === 'gig'
+    ? 'bolstar'
+    : clean === 'english_pro' || clean === 'graduate' || clean === 'english'
+    ? 'english_pro'
+    : 'school';
+
+  return packs
+    .filter((p) => {
+      const pPlat = String(p.platform || 'school').toLowerCase();
+      return pPlat === 'all' || pPlat === target;
+    })
+    .sort((a, b) => a.amount_paise - b.amount_paise);
+}
+
 module.exports = {
   getLivePricingConfig,
+  filterPacksByPlatform,
   updateBillingSettings,
   updateModelPricingRate,
   invalidatePricingCache,

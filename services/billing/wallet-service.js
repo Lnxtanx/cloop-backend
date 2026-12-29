@@ -7,7 +7,7 @@
  */
 
 const prisma = require('../../lib/prisma');
-const { getLivePricingConfig } = require('./pricing-config');
+const { getLivePricingConfig, filterPacksByPlatform } = require('./pricing-config');
 
 const MICRO_INR_PER_INR = 1_000_000;
 const MICRO_INR_PER_PAISA = 10_000;
@@ -161,7 +161,7 @@ async function getWalletSummary(userId, options = {}, prismaClient = prisma) {
       enforce_wallet_balance: cfg.enforceWalletBalance,
       rates: cfg.ratesList,
     },
-    packs: cfg.packs,
+    packs: filterPacksByPlatform ? filterPacksByPlatform(cfg.packs, options.platform) : cfg.packs,
     ledger: ledgerRows.map(serializeLedgerEntry),
     orders: orderRows.map((o) => ({
       id: o.id,

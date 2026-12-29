@@ -351,12 +351,15 @@ function createBillingRouter(deps = {}) {
     }
   });
 
-  // GET /api/billing/packs (public tariff & top-up pack info)
-  router.get('/packs', async (_req, res) => {
+  // GET /api/billing/packs (public tariff & top-up pack info, optional ?platform=bolstar|english_pro|school)
+  router.get('/packs', async (req, res) => {
     try {
       const cfg = await pricingConfig.getLivePricingConfig({ prismaClient: prisma });
+      const platformPacks = pricingConfig.filterPacksByPlatform
+        ? pricingConfig.filterPacksByPlatform(cfg.packs, req.query.platform)
+        : cfg.packs;
       return res.status(200).json({
-        packs: cfg.packs,
+        packs: platformPacks,
         pricing_config: {
           usd_to_inr: cfg.usdToInr,
           target_margin_percent: cfg.targetMarginPercent,
@@ -382,7 +385,7 @@ function createBillingRouter(deps = {}) {
     try {
       const summary = await walletService.getWalletSummary(
         userId,
-        { ledgerLimit: req.query.limit },
+        { ledgerLimit: req.query.limit, platform: req.query.platform },
         prisma
       );
       return res.status(200).json(summary);

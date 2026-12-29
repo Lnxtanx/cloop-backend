@@ -1250,6 +1250,7 @@ model billing_topup_packs {
   bonus_inr    Decimal  @default(0.0000) @db.Decimal(10, 4)
   currency     String   @default("INR") @db.VarChar(10)
   description  String?  @db.Text
+  platform     String   @default("all") @db.VarChar(30)
   is_active    Boolean  @default(true)
   sort_order   Int      @default(0)
   updated_at   DateTime @default(now()) @updatedAt @db.Timestamp(6)
