@@ -137,10 +137,10 @@ test('transcriptions accumulate and turn flushing matches the legacy thresholds'
 	assert.equal(agent.state.currentUserText, 'Hello there')
 	assert.deepEqual(client.sent.pop(), { type: 'user_live_transcript', text: 'Hello there' })
 
-	// short buffer (<4 chars) is not flushed
-	agent.state.currentUserText = 'hey'
+	// short buffer (<2 chars) is not flushed; short replies like "ok" / "hey" now flush
+	agent.state.currentUserText = 'a'
 	assert.equal(await cb.onModelTurn([]), undefined)
-	assert.equal(agent.state.currentUserText, 'hey')
+	assert.equal(agent.state.currentUserText, 'a')
 
 	agent.state.currentUserText = 'Hello there'
 	await cb.onModelTurn([])
@@ -188,6 +188,39 @@ test('log_error persists the error, notifies the client and responds to Gemini',
 
 	assert.equal(gemini.calls.toolResponses.length, 1)
 	assert.equal(gemini.calls.toolResponses[0][0].response.output.status, 'logged')
+	assert.equal(gemini.calls.toolResponses[0][0].scheduling, 'SILENT')
+})
+
+test('log_attempt rejects speculative pre-speech burst and persists valid attempts with SILENT scheduling', async () => {
+	const { agent, fakePrisma, gemini, captured } = makeAgent({ session: { trackKey: 'gig_role_driver', mode: 'gig' } })
+	await agent.start()
+	const cb = captured.options.callbacks
+
+	// Before any user speech or learner_said -> ignored
+	await agent.handleToolCalls({
+		functionCalls: [{
+			name: 'log_attempt',
+			id: 'att_pre',
+			args: { item: 'OK, sir.', kind: 'sentence', step: 'new', result: 'clear' },
+		}],
+	})
+	assert.equal(agent.state.loggedAttempts.length, 0)
+	assert.equal(gemini.calls.toolResponses[0][0].response.output.status, 'ignored_waiting_for_learner')
+	assert.equal(gemini.calls.toolResponses[0][0].scheduling, 'SILENT')
+
+	// After real user transcription -> accepted and saved to attempt_log
+	await cb.onInputTranscription('OK, sir.')
+	await agent.handleToolCalls({
+		functionCalls: [{
+			name: 'log_attempt',
+			id: 'att_ok',
+			args: { item: 'OK, sir.', kind: 'sentence', step: 'new', learner_said: 'OK sir', result: 'clear' },
+		}],
+	})
+	assert.equal(agent.state.loggedAttempts.length, 1)
+	assert.equal(gemini.calls.toolResponses[1][0].response.output.status, 'logged')
+	assert.equal(gemini.calls.toolResponses[1][0].scheduling, 'SILENT')
+	assert.ok(fakePrisma.calls.some((c) => c.model === 'voice_sessions' && c.op === 'update' && Array.isArray(c.args.data.attempt_log)))
 })
 
 test('end_session before 4.5 minutes is blocked unless the learner asked to stop', async () => {
@@ -341,17 +374,12 @@ test('session-state: turn buffers, completion guard and token presets', () => {
 	assert.equal(state.chapterKey, 'telling_about_yourself')
 	assert.equal(state.mode, 'practice')
 
-	state.currentUserText = 'hey'
+	state.currentUserText = 'a'
 	assert.equal(takeUserTurn(state), null)
-	assert.equal(state.currentUserText, 'hey')
-
-	state.currentUserText = 'hello'
-	const userTurn = takeUserTurn(state)
-	assert.equal(userTurn.content, 'hello')
-	assert.equal(state.currentUserText, '')
+	assert.equal(state.currentUserText, 'a')
 
 	state.currentUserText = 'ok'
-	assert.equal(takeUserTurn(state, 2).content, 'ok')
+	assert.equal(takeUserTurn(state).content, 'ok')
 
 	state.currentAiText = 'Ready?'
 	const tutorTurn = takeTutorTurn(state)

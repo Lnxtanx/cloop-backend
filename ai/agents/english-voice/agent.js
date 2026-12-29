@@ -315,6 +315,13 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 	}
 
 	async function onInputTranscription(text) {
+		if (text && text.trim()) {
+			if (!state.turnHadInputTranscription) {
+				state.turnHadInputTranscription = true
+				state.userSpeechEpoch++
+				state.attemptItemsInEpoch = new Set()
+			}
+		}
 		state.currentUserText = (state.currentUserText || '') + text
 		sendToClient({ type: 'user_live_transcript', text: state.currentUserText })
 	}
@@ -329,6 +336,7 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 
 	async function onTurnComplete() {
 		flushAiStretcher()
+		state.turnHadInputTranscription = false
 		const turn = takeTutorTurn(state)
 		if (turn) {
 			console.log(`\n💬 [Tutor Turn ${turn.sequence}]: "${turn.content}"`)
@@ -450,6 +458,7 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 				data: {
 					duration_seconds: durationSec,
 					words_spoken: userWords,
+					...(state.loggedAttempts.length > 0 ? { attempt_log: state.loggedAttempts } : {}),
 				},
 			}).catch(() => {})
 
@@ -526,8 +535,46 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 			console.log(`🛠️ [EnglishVoice Tool Handler] Executing tool "${name}" (callId: ${id}) with args:`, JSON.stringify(args))
 
 			if (name === 'log_attempt') {
+				const itemKey = String(args.item || '').trim().toLowerCase()
+				const hasLearnerSaid = Boolean(args.learner_said && String(args.learner_said).trim())
+				const noUserSpeechYet =
+					state.userSpeechEpoch === 0 &&
+					state.userAudioChunksCount === 0 &&
+					!hasLearnerSaid
+				const isBurstDuplicate =
+					args.step === 'new' &&
+					!hasLearnerSaid &&
+					state.attemptItemsInEpoch.size >= 1 &&
+					!state.attemptItemsInEpoch.has(itemKey)
+
+				if (noUserSpeechYet || isBurstDuplicate) {
+					console.warn(`🛡️ [EnglishVoice] Ignored speculative log_attempt("${args.item}") (epoch=${state.userSpeechEpoch}, burst=${isBurstDuplicate})`)
+					responses.push({
+						id: id || 'call_log_attempt',
+						name: 'log_attempt',
+						response: { output: { status: 'ignored_waiting_for_learner' } },
+						scheduling: 'SILENT',
+					})
+					continue
+				}
+
 				try {
-					state.loggedAttempts.push(args)
+					const attemptEntry = {
+						...args,
+						recorded_at: new Date().toISOString(),
+					}
+					state.loggedAttempts.push(attemptEntry)
+					if (itemKey) state.attemptItemsInEpoch.add(itemKey)
+					state.lastAttemptEpoch = state.userSpeechEpoch
+
+					// Persist full live audio attempt log (clear + understandable + needs_practice)
+					if (getPrisma().voice_sessions?.update) {
+						getPrisma().voice_sessions.update({
+							where: { id: state.sessionId },
+							data: { attempt_log: state.loggedAttempts },
+						}).catch((err) => console.warn('[EnglishVoice] attempt_log update warning:', err.message))
+					}
+
 					const shouldSaveError =
 						args.result === 'needs_practice' ||
 						(args.issue && !['none', 'unclear_audio'].includes(args.issue))
@@ -556,7 +603,7 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 
 					sendToClient({
 						type: 'attempt_logged',
-						attempt: args,
+						attempt: attemptEntry,
 					})
 				} catch (err) {
 					console.error('❌ [EnglishVoice] Error logging attempt:', err)
@@ -566,6 +613,7 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 					id: id || 'call_log_attempt',
 					name: 'log_attempt',
 					response: { output: { status: 'logged', count: state.loggedAttempts.length } },
+					scheduling: 'SILENT',
 				})
 			} else if (name === 'log_error') {
 				try {
@@ -605,6 +653,7 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 					id: id || 'call_log_error',
 					name: 'log_error',
 					response: { output: { status: 'logged', count: state.loggedErrors.length } },
+					scheduling: 'SILENT',
 				})
 			} else if (name === 'end_session' || name === 'session_complete') {
 				const { allowed, durationSec } = canEndSession(state, args.reason)
@@ -741,6 +790,7 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 							summary_text: summaryText,
 							learner_did_well: learnerDidWell,
 							one_thing_to_fix: oneThingToFix,
+							...(state.loggedAttempts.length > 0 ? { attempt_log: state.loggedAttempts } : {}),
 							...(uploadedAudioUrl ? { audio_url: uploadedAudioUrl } : {}),
 						},
 					})

@@ -287,6 +287,7 @@ async function consolidateSessionErrors(sessionId) {
 
         if (parsedCourse.course === 'gig') {
           const gState = gig.normaliseGigProgress(prefs.gig, parsedCourse.roleKey || 'driver')
+          const rawAttempts = Array.isArray(session.attempt_log) ? session.attempt_log : []
           courseEvaluation = {
             course: 'gig',
             role: gState.role,
@@ -295,6 +296,8 @@ async function consolidateSessionErrors(sessionId) {
             soundsToPractise: gState.soundsToPractise,
             sentenceForToday: gState.sentenceForToday,
             totalMasteredCount: gState.mastered.length,
+            liveAttemptsCount: rawAttempts.length,
+            attemptLog: rawAttempts,
             speechMetrics,
           }
         } else if (parsedCourse.course === 'graduate') {

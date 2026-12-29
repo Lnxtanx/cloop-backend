@@ -105,7 +105,7 @@ test('Gemini Flash handles thinking token reconciliation and Jan 2027 rate sched
 test('Gemini Live splits audio and text token rates when split metadata is provided', () => {
   const splitVoice = calculateTokenCost({
     provider: 'google',
-    modelName: 'gemini-3.8-live',
+    modelName: 'gemini-4-live',
     promptTokens: 4000, // 3000 audio + 1000 text
     completionTokens: 1344,
     audioInputTokens: 3000,
@@ -114,7 +114,19 @@ test('Gemini Live splits audio and text token rates when split metadata is provi
   });
   const expectedUsd = (3000 * 3.0 + 1000 * 0.75 + 1344 * 12.0) / 1_000_000;
   assert.equal(splitVoice.pricing_period, 'live_audio');
+  assert.equal(splitVoice.model, 'gemini-4-live');
   assert.ok(Math.abs(splitVoice.provider_cost_usd.total - expectedUsd) < 1e-8);
+
+  const legacyVoice = calculateTokenCost({
+    provider: 'google',
+    modelName: 'gemini-3.8-live',
+    promptTokens: 4000,
+    completionTokens: 1344,
+    audioInputTokens: 3000,
+    audioOutputTokens: 1344,
+    usdToInr: 92.8,
+  });
+  assert.ok(Math.abs(legacyVoice.provider_cost_usd.total - expectedUsd) < 1e-8);
 });
 
 test('recordTokenUsage enriches ai_token_logs.metadata.billing and appends NDJSON cost log', async () => {

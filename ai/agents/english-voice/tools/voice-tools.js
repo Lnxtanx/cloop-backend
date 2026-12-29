@@ -43,7 +43,7 @@ const LOG_ERROR_TOOL = {
   functionDeclarations: [
     {
       name: 'log_error',
-      behavior: 'BLOCKING',
+      behavior: 'NON_BLOCKING',
       description: "Log an error detected in the learner's speech. Call this for EVERY error you detect, even errors you do not correct aloud. This runs silently in the background. Always include 'said' and 'correct' so the app can show the fix in the transcript.",
       parameters: {
         type: 'OBJECT',
@@ -137,8 +137,8 @@ const GIG_TOOLS = {
   functionDeclarations: [
     {
       name: 'log_attempt',
-      behavior: 'BLOCKING',
-      description: 'Silently log each time the learner tries to say an English word or sentence (review, new, roleplay, or check). Never mention this to the learner.',
+      behavior: 'NON_BLOCKING',
+      description: 'Silently log ONLY after you actually hear the learner try to say an English word or sentence (review, new, roleplay, or check). Never call this before the learner speaks, and never mention this to the learner.',
       parameters: {
         type: 'OBJECT',
         properties: {

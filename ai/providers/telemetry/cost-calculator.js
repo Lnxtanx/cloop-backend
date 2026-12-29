@@ -58,6 +58,11 @@ const PROVIDER_PRICING = Object.freeze({
       intro: Object.freeze({ inputHit: 0.03, inputMiss: 0.30, output: 2.50 }),
       standard: Object.freeze({ inputHit: 0.03, inputMiss: 0.30, output: 2.50 }),
     }),
+    'gemini-4-live': Object.freeze({
+      canonicalModel: 'gemini-4-live',
+      audio: Object.freeze({ inputHit: 3.00, inputMiss: 3.00, output: 12.00 }),
+      text: Object.freeze({ inputHit: 0.75, inputMiss: 0.75, output: 4.50 }),
+    }),
     'gemini-3.8-live': Object.freeze({
       canonicalModel: 'gemini-3.8-live',
       audio: Object.freeze({ inputHit: 3.00, inputMiss: 3.00, output: 12.00 }),
@@ -78,6 +83,8 @@ const MODEL_ALIASES = Object.freeze({
   'gemini-3.8-flash': { provider: 'google', canonical: 'gemini-3.8-flash' },
   'gemini-3.7-flash': { provider: 'google', canonical: 'gemini-3.8-flash' },
   'gemini-2.5-flash': { provider: 'google', canonical: 'gemini-2.5-flash' },
+  'gemini-4-live': { provider: 'google', canonical: 'gemini-4-live' },
+  'gemini-live-1': { provider: 'google', canonical: 'gemini-4-live' },
   'gemini-3.8-live': { provider: 'google', canonical: 'gemini-3.8-live' },
   'gemini-3.1-flash-live-preview': { provider: 'google', canonical: 'gemini-3.8-live' },
 });
@@ -135,7 +142,9 @@ function resolveModelPricing(provider, modelName, timestamp = new Date(), rateOv
 
   let mapped = MODEL_ALIASES[rawModel];
   if (!mapped) {
-    if (rawModel.includes('live') || rawProvider === 'google' && rawModel.includes('live')) {
+    if (rawModel.includes('4-live') || rawModel.includes('live-1')) {
+      mapped = { provider: 'google', canonical: 'gemini-4-live' };
+    } else if (rawModel.includes('live') || rawProvider === 'google' && rawModel.includes('live')) {
       mapped = { provider: 'google', canonical: 'gemini-3.8-live' };
     } else if (rawModel.includes('2.5-flash')) {
       mapped = { provider: 'google', canonical: 'gemini-2.5-flash' };
@@ -162,15 +171,19 @@ function resolveModelPricing(provider, modelName, timestamp = new Date(), rateOv
     };
   }
 
-  if (mapped.canonical === 'gemini-3.8-live') {
-    const entry = PROVIDER_PRICING.google['gemini-3.8-live'];
-    const audioOverride = rateOverrides?.['google::gemini-3.8-live::audio'];
-    const textOverride = rateOverrides?.['google::gemini-3.8-live::text'];
+  if (mapped.canonical === 'gemini-4-live' || mapped.canonical === 'gemini-3.8-live') {
+    const entry = PROVIDER_PRICING.google[mapped.canonical];
+    const audioOverride =
+      rateOverrides?.[`google::${mapped.canonical}::audio`] ||
+      rateOverrides?.['google::gemini-3.8-live::audio'];
+    const textOverride =
+      rateOverrides?.[`google::${mapped.canonical}::text`] ||
+      rateOverrides?.['google::gemini-3.8-live::text'];
     const audioRates = applyRateOverride(entry.audio, audioOverride);
     const textRates = applyRateOverride(entry.text, textOverride);
     return {
       provider: 'google',
-      canonicalModel: 'gemini-3.8-live',
+      canonicalModel: mapped.canonical,
       pricingPeriod: 'live_audio',
       ratesPer1M: audioRates,
       audioRatesPer1M: audioRates,
@@ -245,7 +258,7 @@ function calculateTokenCost(params = {}) {
   let inputCacheMissCostUsd = 0;
   let outputCostUsd = 0;
 
-  if (resolved.canonicalModel === 'gemini-3.8-live') {
+  if (resolved.canonicalModel === 'gemini-4-live' || resolved.canonicalModel === 'gemini-3.8-live') {
     const meta = params.metadata || {};
     const hasSplitAudio =
       params.audioInputTokens !== undefined ||

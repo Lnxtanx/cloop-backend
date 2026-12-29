@@ -333,6 +333,9 @@ function createLiveSession({
 
     /**
      * Return tool call results to Gemini.
+     * Each item may include `scheduling`: 'SILENT' | 'WHEN_IDLE' | 'INTERRUPT'
+     * for NON_BLOCKING background tools (e.g. 'SILENT' avoids interrupting speech
+     * or triggering an unprompted model turn).
      */
     sendToolResponse(functionResponses) {
       return sendPayload({

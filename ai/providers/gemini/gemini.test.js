@@ -52,14 +52,16 @@ function lastFake() {
 // ============================================================
 
 test('G1: Constants define models, endpoints, and the 16k/24k audio contract', () => {
-  assert.equal(gemini.MODELS.LIVE, process.env.GEMINI_LIVE_MODEL || 'gemini-3.8-live');
+  assert.equal(gemini.MODELS.LIVE, process.env.GEMINI_LIVE_MODEL || 'gemini-4-live');
   assert.equal(gemini.MODELS.FLASH, process.env.GEMINI_TEXT_MODEL || 'gemini-3.8-flash');
-  assert.match(gemini.ENDPOINTS.LIVE_WS, /^wss:\/\/generativelanguage\.googleapis\.com\//);
+  assert.match(gemini.ENDPOINTS.LIVE_WS, /^wss:\/\/generativelanguage\.googleapis\.com\/ws\/google\.ai\.generativelanguage\.v1beta\./);
   assert.match(gemini.generateContentUrl('gemini-3.8-flash'), /\/v1beta\/models\/gemini-3\.8-flash:generateContent$/);
   assert.equal(gemini.LIVE_CONFIG.INPUT_SAMPLE_RATE, 16000);
   assert.equal(gemini.LIVE_CONFIG.OUTPUT_SAMPLE_RATE, 24000);
   assert.equal(gemini.LIVE_CONFIG.INPUT_MIME_TYPE, 'audio/pcm;rate=16000');
   assert.deepEqual(gemini.LIVE_CONFIG.RESPONSE_MODALITIES, ['AUDIO']);
+  assert.equal(gemini.LIVE_CONFIG.AUTOMATIC_ACTIVITY_DETECTION.silenceDurationMs, 1000);
+  assert.equal(gemini.LIVE_CONFIG.AUTOMATIC_ACTIVITY_DETECTION.endOfSpeechSensitivity, 'END_SENSITIVITY_LOW');
 });
 
 // ============================================================
@@ -69,13 +71,13 @@ test('G1: Constants define models, endpoints, and the 16k/24k audio contract', (
 test('G2: buildSetupMessage produces a valid BidiGenerateContentSetup payload', () => {
   const tools = [{ functionDeclarations: [{ name: 'log_error' }] }];
   const msg = buildSetupMessage({
-    model: 'gemini-3.8-live',
+    model: 'gemini-4-live',
     systemInstruction: 'You are Cloop.',
     tools,
     voiceName: 'Aoede',
   });
 
-  assert.equal(msg.setup.model, 'models/gemini-3.8-live');
+  assert.equal(msg.setup.model, 'models/gemini-4-live');
   assert.deepEqual(msg.setup.generationConfig.responseModalities, ['AUDIO']);
   assert.equal(
     msg.setup.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName,
@@ -85,7 +87,13 @@ test('G2: buildSetupMessage produces a valid BidiGenerateContentSetup payload', 
   assert.deepEqual(msg.setup.tools, tools);
   assert.deepEqual(msg.setup.inputAudioTranscription, {});
   assert.deepEqual(msg.setup.outputAudioTranscription, {});
-  assert.deepEqual(msg.setup.realtimeInputConfig.automaticActivityDetection, { disabled: false });
+  assert.deepEqual(msg.setup.realtimeInputConfig.automaticActivityDetection, {
+    disabled: false,
+    startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH',
+    endOfSpeechSensitivity: 'END_SENSITIVITY_LOW',
+    prefixPaddingMs: 200,
+    silenceDurationMs: 1000,
+  });
 
   // Only setup-schema fields are present (unknown fields cause code 1007 closes)
   const setupKeys = Object.keys(msg.setup).sort();

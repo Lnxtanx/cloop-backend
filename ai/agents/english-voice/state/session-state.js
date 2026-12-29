@@ -13,7 +13,7 @@
 
 const { parsePcmRate } = require('../audio/pcm')
 
-const USER_TURN_MIN_LENGTH = 4
+const USER_TURN_MIN_LENGTH = 2
 const FLUSH_TURN_MIN_LENGTH = 2
 const MIN_COMPLETION_SECONDS = 270
 
@@ -47,6 +47,10 @@ function createSessionState({
 		turns: [],
 		loggedErrors: [],
 		loggedAttempts: [],
+		userSpeechEpoch: 0,
+		turnHadInputTranscription: false,
+		lastAttemptEpoch: -1,
+		attemptItemsInEpoch: new Set(),
 		courseType: null,
 		coursePlan: null,
 		courseEvaluation: null,

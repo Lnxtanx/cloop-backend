@@ -13,14 +13,14 @@ const envPath = [
 if (envPath) require('dotenv').config({ path: envPath });
 
 const MODELS = Object.freeze({
-  // Realtime duplex voice model (Cloop English voice practice tutor)
-  LIVE: process.env.GEMINI_LIVE_MODEL || 'gemini-3.8-live',
+  // Realtime duplex voice model (Cloop English & BolStar voice practice tutor)
+  LIVE: process.env.GEMINI_LIVE_MODEL || 'gemini-4-live',
   // Text model for post-session analysis, consolidation and assessment
   FLASH: process.env.GEMINI_TEXT_MODEL || 'gemini-3.8-flash',
 });
 
 const ENDPOINTS = Object.freeze({
-  LIVE_WS: 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContent',
+  LIVE_WS: 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent',
   REST_BASE: 'https://generativelanguage.googleapis.com/v1beta',
 });
 
@@ -29,7 +29,7 @@ function generateContentUrl(model) {
 }
 
 const LIVE_CONFIG = Object.freeze({
-  // Gemini prebuilt voice used by the Cloop tutor
+  // Gemini prebuilt voice used by the Cloop / BolStar tutor
   VOICE_NAME: process.env.GEMINI_LIVE_VOICE || 'Aoede',
   RESPONSE_MODALITIES: Object.freeze(['AUDIO']),
   // Audio contract: browser mic 16kHz PCM16 in, Gemini voice 24kHz PCM16 out
@@ -37,7 +37,14 @@ const LIVE_CONFIG = Object.freeze({
   OUTPUT_SAMPLE_RATE: 24000,
   INPUT_MIME_TYPE: 'audio/pcm;rate=16000',
   OUTPUT_MIME_TYPE: 'audio/pcm;rate=24000',
-  AUTOMATIC_ACTIVITY_DETECTION: Object.freeze({ disabled: false }),
+  // Patient server-side VAD tuned for beginner English pauses
+  AUTOMATIC_ACTIVITY_DETECTION: Object.freeze({
+    disabled: false,
+    startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH',
+    endOfSpeechSensitivity: 'END_SENSITIVITY_LOW',
+    prefixPaddingMs: 200,
+    silenceDurationMs: 1000,
+  }),
   INPUT_AUDIO_TRANSCRIPTION: true,
   OUTPUT_AUDIO_TRANSCRIPTION: true,
 });

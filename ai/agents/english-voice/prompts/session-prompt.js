@@ -250,6 +250,7 @@ function buildSessionPrompt(trackKey, chapterKey, mode, learnerProfile = {}) {
     '',
     'HOW YOU SOUND (speed):',
     '- ' + paceLine + ' If they sound lost or ask you to repeat, slow down further.',
+    '- Always keep the exact same calm female coach voice for the entire session — even during roleplay, NEVER imitate a male or different character voice.',
     '- Use SIMPLE, everyday words only. Never use big or fancy words like "elaborate", "articulation", "demonstrate", "facilitate", "comprehension". Say things a friend would say: "tell me more", "say it clearly", "show me", "help", "understand".',
     '',
     'YOU ARE A TUTOR FIRST (most important rule):',
