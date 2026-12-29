@@ -155,8 +155,11 @@ function takeTutorTurn(state) {
 }
 
 /**
- * Mandatory 5-minute minimum for spoken practice: wrap-up is blocked unless the
- * learner explicitly asked to stop or at least 270s (4.5m) elapsed.
+ * Completion guard:
+ *   - Learner-requested stop is always allowed immediately.
+ *   - Gig Worker lessons (~3 short survival phrases + roleplay + check) may
+ *     finish naturally once >= 60s elapsed OR >= 2 logged attempts occurred.
+ *   - Graduate / legacy 8-minute tracks keep the 270s (4.5m) minimum.
  */
 function canEndSession(state, reason, now = Date.now()) {
 	const durationSec = sessionDurationSec(state, now)
@@ -164,8 +167,13 @@ function canEndSession(state, reason, now = Date.now()) {
 		state.userRequestedEnd ||
 		reason === 'user_requested' ||
 		reason === 'learner_stopped'
+	const attemptsCount = Array.isArray(state.loggedAttempts) ? state.loggedAttempts.length : 0
+	const isGigNaturalFinish =
+		state.courseType === 'gig' &&
+		(reason === 'finished' || reason === 'practice_completed' || reason === 'time_limit_reached') &&
+		(durationSec >= 60 || attemptsCount >= 2)
 	return {
-		allowed: isUserRequested || durationSec >= MIN_COMPLETION_SECONDS,
+		allowed: isUserRequested || isGigNaturalFinish || durationSec >= MIN_COMPLETION_SECONDS,
 		durationSec,
 		isUserRequested,
 	}

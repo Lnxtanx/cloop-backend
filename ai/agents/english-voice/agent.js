@@ -462,8 +462,9 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 				},
 			}).catch(() => {})
 
-			// Fallback full-conversation upload to S3 if not yet uploaded
-			if (!state.audioUploaded && state.audioChunks.length > 0) {
+			// Fallback full-conversation upload to S3 if not yet uploaded or uploading
+			if (!state.audioUploaded && !state.audioUploading && state.audioChunks.length > 0) {
+				state.audioUploading = true
 				uploadConversationAudio(state).then((s3Url) => {
 					if (s3Url) {
 						prisma.voice_sessions.update({
@@ -471,7 +472,9 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 							data: { audio_url: s3Url },
 						}).catch(() => {})
 					}
-				}).catch(() => {})
+				}).catch(() => {}).finally(() => {
+					state.audioUploading = false
+				})
 			}
 
 			const durationMinutes = Math.max(1, Math.round(durationSec / 60))
@@ -694,10 +697,13 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 
 					// Upload full conversation (user + AI) audio to S3 if chunks exist
 					let uploadedAudioUrl = null
-					if (!state.audioUploaded && state.audioChunks.length > 0) {
+					if (!state.audioUploaded && !state.audioUploading && state.audioChunks.length > 0) {
+						state.audioUploading = true
 						uploadedAudioUrl = await uploadConversationAudio(state).catch((err) => {
 							console.error('[EnglishVoice] Error uploading audio to S3:', err)
 							return null
+						}).finally(() => {
+							state.audioUploading = false
 						})
 					}
 

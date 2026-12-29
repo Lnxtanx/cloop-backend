@@ -59,7 +59,77 @@ router.get('/catalog', async (req, res) => {
         ? prefs.active_course
         : 'graduate'
 
+    const completedSessions = await prisma.voice_sessions.findMany({
+      where: { user_id: req.userId, status: 'COMPLETED' },
+      orderBy: { id: 'desc' },
+      take: 50,
+      select: {
+        id: true,
+        track_key: true,
+        chapter_key: true,
+        session_mode: true,
+        duration_seconds: true,
+        words_spoken: true,
+        audio_url: true,
+        summary_text: true,
+        completed_at: true,
+        created_at: true,
+      },
+    }).catch(() => [])
+
+    const gigCompletedByTrack = {}
+    const gigRecentSessions = []
+    for (const s of completedSessions) {
+      const tk = String(s.track_key || '')
+      if (tk.startsWith('gig_role_') || s.session_mode === 'gig') {
+        const ck = String(s.chapter_key || 'auto')
+        if (!gigCompletedByTrack[tk]) gigCompletedByTrack[tk] = {}
+        if (!gigCompletedByTrack[tk][ck]) {
+          gigCompletedByTrack[tk][ck] = {
+            count: 0,
+            lastSessionId: s.id,
+            lastCompletedAt: s.completed_at || s.created_at,
+            durationSeconds: s.duration_seconds || 0,
+            hasAudio: Boolean(s.audio_url),
+          }
+        }
+        gigCompletedByTrack[tk][ck].count += 1
+        if (gigRecentSessions.length < 10) {
+          gigRecentSessions.push({
+            id: s.id,
+            trackKey: tk,
+            chapterKey: ck,
+            durationSeconds: s.duration_seconds || 0,
+            wordsSpoken: s.words_spoken || 0,
+            hasAudio: Boolean(s.audio_url),
+            summaryText: s.summary_text || '',
+            completedAt: s.completed_at || s.created_at,
+          })
+        }
+      }
+    }
+
     const gigProgress = gig.normaliseGigProgress(prefs.gig)
+    const masteredSet = new Set(gigProgress.mastered || [])
+    const gigRoles = gig.listGigRoles()
+    const roleTrackKey = `gig_role_${gigProgress.role}`
+    const firstWordsDone = (gig.GIG_CURRICULUM?.firstWords?.say || []).filter((l) => masteredSet.has(l)).length >= 3
+    const everydayDone = (gig.GIG_CURRICULUM?.everydayReplies?.say || []).filter((l) => masteredSet.has(l)).length >= 3
+    const latestRoleAuto = gigCompletedByTrack[roleTrackKey]?.auto || null
+
+    if (firstWordsDone && latestRoleAuto) {
+      if (!gigCompletedByTrack[roleTrackKey]) gigCompletedByTrack[roleTrackKey] = {}
+      if (!gigCompletedByTrack[roleTrackKey].first_words) {
+        gigCompletedByTrack[roleTrackKey].first_words = { ...latestRoleAuto }
+      }
+    }
+    if (everydayDone && latestRoleAuto) {
+      if (!gigCompletedByTrack[roleTrackKey]) gigCompletedByTrack[roleTrackKey] = {}
+      if (!gigCompletedByTrack[roleTrackKey].everyday_replies) {
+        gigCompletedByTrack[roleTrackKey].everyday_replies = { ...latestRoleAuto }
+      }
+    }
+
     const nextGigPlan = gig.planGigSession(gigProgress.role, gigProgress)
 
     const gradProgress = grad.normaliseGraduateProgress(prefs.graduate, profile?.english_level)
@@ -78,9 +148,11 @@ router.get('/catalog', async (req, res) => {
       speechSpeed: prefs.speech_speed || profile?.english_level || 'Beginner',
       gig: {
         stats: gig.GIG_STATS,
-        roles: gig.listGigRoles(),
+        roles: gigRoles,
         progress: gigProgress,
         nextPlan: nextGigPlan,
+        completedMoments: gigCompletedByTrack,
+        recentSessions: gigRecentSessions,
       },
       graduate: {
         stats: grad.GRAD_STATS,
@@ -170,9 +242,15 @@ router.get('/:id/result', async (req, res) => {
     }
 
     const consolidated = await consolidateSessionErrors(sessionId)
-    let sessionData = { ...session }
-    if (session.audio_url) {
-      sessionData.audio_url = await s3Storage.getPresignedAudioUrl(session.audio_url, 3600 * 24)
+    // Re-read the session after consolidation so audio_url / status / attempt_log
+    // reflect any S3 upload that completed while consolidation ran.
+    const freshSession = await prisma.voice_sessions.findFirst({
+      where: { id: sessionId, user_id: req.userId },
+    }).catch(() => null)
+    const activeSession = freshSession || session
+    let sessionData = { ...activeSession }
+    if (activeSession.audio_url) {
+      sessionData.audio_url = await s3Storage.getPresignedAudioUrl(activeSession.audio_url, 3600 * 24)
     }
     return res.json({ result: consolidated, session: sessionData })
   } catch (error) {
@@ -207,7 +285,77 @@ router.get('/catalog', async (req, res) => {
         ? prefs.active_course
         : 'graduate'
 
+    const completedSessions = await prisma.voice_sessions.findMany({
+      where: { user_id: req.userId, status: 'COMPLETED' },
+      orderBy: { id: 'desc' },
+      take: 50,
+      select: {
+        id: true,
+        track_key: true,
+        chapter_key: true,
+        session_mode: true,
+        duration_seconds: true,
+        words_spoken: true,
+        audio_url: true,
+        summary_text: true,
+        completed_at: true,
+        created_at: true,
+      },
+    }).catch(() => [])
+
+    const gigCompletedByTrack = {}
+    const gigRecentSessions = []
+    for (const s of completedSessions) {
+      const tk = String(s.track_key || '')
+      if (tk.startsWith('gig_role_') || s.session_mode === 'gig') {
+        const ck = String(s.chapter_key || 'auto')
+        if (!gigCompletedByTrack[tk]) gigCompletedByTrack[tk] = {}
+        if (!gigCompletedByTrack[tk][ck]) {
+          gigCompletedByTrack[tk][ck] = {
+            count: 0,
+            lastSessionId: s.id,
+            lastCompletedAt: s.completed_at || s.created_at,
+            durationSeconds: s.duration_seconds || 0,
+            hasAudio: Boolean(s.audio_url),
+          }
+        }
+        gigCompletedByTrack[tk][ck].count += 1
+        if (gigRecentSessions.length < 10) {
+          gigRecentSessions.push({
+            id: s.id,
+            trackKey: tk,
+            chapterKey: ck,
+            durationSeconds: s.duration_seconds || 0,
+            wordsSpoken: s.words_spoken || 0,
+            hasAudio: Boolean(s.audio_url),
+            summaryText: s.summary_text || '',
+            completedAt: s.completed_at || s.created_at,
+          })
+        }
+      }
+    }
+
     const gigProgress = gig.normaliseGigProgress(prefs.gig)
+    const masteredSet = new Set(gigProgress.mastered || [])
+    const gigRoles = gig.listGigRoles()
+    const roleTrackKey = `gig_role_${gigProgress.role}`
+    const firstWordsDone = (gig.GIG_CURRICULUM?.firstWords?.say || []).filter((l) => masteredSet.has(l)).length >= 3
+    const everydayDone = (gig.GIG_CURRICULUM?.everydayReplies?.say || []).filter((l) => masteredSet.has(l)).length >= 3
+    const latestRoleAuto = gigCompletedByTrack[roleTrackKey]?.auto || null
+
+    if (firstWordsDone && latestRoleAuto) {
+      if (!gigCompletedByTrack[roleTrackKey]) gigCompletedByTrack[roleTrackKey] = {}
+      if (!gigCompletedByTrack[roleTrackKey].first_words) {
+        gigCompletedByTrack[roleTrackKey].first_words = { ...latestRoleAuto }
+      }
+    }
+    if (everydayDone && latestRoleAuto) {
+      if (!gigCompletedByTrack[roleTrackKey]) gigCompletedByTrack[roleTrackKey] = {}
+      if (!gigCompletedByTrack[roleTrackKey].everyday_replies) {
+        gigCompletedByTrack[roleTrackKey].everyday_replies = { ...latestRoleAuto }
+      }
+    }
+
     const nextGigPlan = gig.planGigSession(gigProgress.role, gigProgress)
 
     const gradProgress = grad.normaliseGraduateProgress(prefs.graduate, profile?.english_level)
@@ -226,9 +374,11 @@ router.get('/catalog', async (req, res) => {
       speechSpeed: prefs.speech_speed || profile?.english_level || 'Beginner',
       gig: {
         stats: gig.GIG_STATS,
-        roles: gig.listGigRoles(),
+        roles: gigRoles,
         progress: gigProgress,
         nextPlan: nextGigPlan,
+        completedMoments: gigCompletedByTrack,
+        recentSessions: gigRecentSessions,
       },
       graduate: {
         stats: grad.GRAD_STATS,

@@ -389,6 +389,12 @@ test('session-state: turn buffers, completion guard and token presets', () => {
 
 	const blocked = canEndSession({ ...state, startedAt: new Date(Date.now() - 10_000) }, 'practice_completed')
 	assert.equal(blocked.allowed, false)
+	const gigTooEarly = canEndSession({ ...state, courseType: 'gig', startedAt: new Date(Date.now() - 15_000), loggedAttempts: [] }, 'finished')
+	assert.equal(gigTooEarly.allowed, false)
+	const gigFinishedAt99s = canEndSession({ ...state, courseType: 'gig', startedAt: new Date(Date.now() - 99_000), loggedAttempts: [{ item: 'OK, sir.' }] }, 'finished')
+	assert.equal(gigFinishedAt99s.allowed, true)
+	const gigFinishedByAttempts = canEndSession({ ...state, courseType: 'gig', startedAt: new Date(Date.now() - 25_000), loggedAttempts: [{ item: 'OK, sir.' }, { item: 'Sorry, sir.' }] }, 'finished')
+	assert.equal(gigFinishedByAttempts.allowed, true)
 	const elapsed = canEndSession({ ...state, startedAt: new Date(Date.now() - 271_000) }, 'practice_completed')
 	assert.equal(elapsed.allowed, true)
 	const requested = canEndSession({ ...state, userRequestedEnd: true, startedAt: new Date() }, 'completed')
