@@ -228,6 +228,7 @@ function recordTokenUsage(params = {}) {
             costBreakdown,
             featureArea,
             subFeature,
+            platform: params.metadata?.platform || null,
             aiTokenLogId: createdLogId,
             idempotencyKey: debitKey,
             metadata: {

@@ -5,6 +5,7 @@
 const express = require('express')
 const router = express.Router()
 const prisma = require('../../lib/prisma')
+const { requireWalletBalance } = require('../../services/billing/wallet-service')
 
 /**
  * Middleware: Verify user auth from Bearer token
@@ -130,7 +131,7 @@ const upload = multer({
  * POST /api/learner-profile/resume
  * Upload & parse candidate CV in-memory, generate AI briefing, and store in learner profile.
  */
-router.post('/resume', upload.single('resume'), async (req, res) => {
+router.post('/resume', requireWalletBalance(), upload.single('resume'), async (req, res) => {
   try {
     if (!req.file || !req.file.buffer) {
       return res.status(400).json({ error: 'Please select a resume file (PDF, DOCX, or TXT).' })
@@ -223,7 +224,7 @@ router.post('/resume', upload.single('resume'), async (req, res) => {
  * POST /api/learner-profile/cv-text
  * Extract and normalise a Graduate CV profile from pasted CV / LinkedIn text.
  */
-router.post('/cv-text', async (req, res) => {
+router.post('/cv-text', requireWalletBalance(), async (req, res) => {
   try {
     const { cvText, target } = req.body || {}
     const cvProfile = await grad.extractCvProfile(cvText, { userId: req.userId })

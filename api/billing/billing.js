@@ -78,10 +78,11 @@ function createOrderAndVerifyHandlers(deps = {}) {
 
     try {
       const cfg = await pricingConfig.getLivePricingConfig({ prismaClient: prisma });
-      const { amount, amount_paise, amount_inr, currency = 'INR', receipt, pack_code } = req.body || {};
+      const { amount, amount_paise, amount_inr, currency = 'INR', receipt, pack_code, platform } = req.body || {};
 
       let targetPaise = null;
       let resolvedPackCode = null;
+      let resolvedPlatform = platform ? String(platform).trim().toLowerCase() : null;
       let bonusInr = 0;
 
       if (pack_code) {
@@ -92,11 +93,18 @@ function createOrderAndVerifyHandlers(deps = {}) {
         targetPaise = pack.amount_paise;
         resolvedPackCode = pack.code;
         bonusInr = pack.bonus_inr || 0;
+        if (!resolvedPlatform && pack.platform && pack.platform !== 'all') {
+          resolvedPlatform = pack.platform;
+        }
       } else if (amount_paise !== undefined || amount !== undefined) {
         targetPaise = Math.round(Number(amount_paise !== undefined ? amount_paise : amount));
       } else if (amount_inr !== undefined) {
         targetPaise = Math.round(Number(amount_inr) * 100);
       }
+
+      if (resolvedPlatform === 'gig') resolvedPlatform = 'bolstar';
+      else if (resolvedPlatform === 'graduate' || resolvedPlatform === 'english') resolvedPlatform = 'english_pro';
+      else if (!['bolstar', 'english_pro', 'school'].includes(resolvedPlatform)) resolvedPlatform = 'school';
 
       const minPaise = Math.max(100, cfg.minTopupPaise || 100);
       if (!Number.isFinite(targetPaise) || targetPaise < minPaise) {
@@ -105,45 +113,51 @@ function createOrderAndVerifyHandlers(deps = {}) {
         });
       }
 
+      // Compute accurate GST & wallet credit breakdown
+      const gstInfo = walletService.computeGstBreakdown
+        ? walletService.computeGstBreakdown({
+            amountPaise: targetPaise,
+            bonusInr,
+            gstPercent: cfg.gstPercent,
+            gstInclusive: cfg.gstInclusive,
+          })
+        : {
+            chargePaise: targetPaise,
+            gstPaise: 0,
+            gstRate: cfg.gstPercent,
+            walletCreditMicroInr: walletService.paiseToMicroInr(targetPaise),
+          };
+
       const orderCurrency = String(currency || 'INR').toUpperCase();
       const finalReceipt = String(
         receipt || `rcpt_u${userId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
       ).slice(0, 40);
 
       const order = await razorpayService.createRazorpayOrder({
-        amountPaise: targetPaise,
+        amountPaise: gstInfo.chargePaise,
         currency: orderCurrency,
         receipt: finalReceipt,
         notes: {
           user_id: String(userId),
+          platform: resolvedPlatform,
           pack_code: resolvedPackCode || 'custom_topup',
         },
         razorpayClient: deps.razorpayClient || null,
       });
 
-      // Calculate wallet credit & GST breakdown
-      let gstPaise = 0;
-      let walletCreditMicroInr = walletService.paiseToMicroInr(order.amount);
-      if (!cfg.gstInclusive && cfg.gstPercent > 0) {
-        const basePaise = Math.round(order.amount / (1 + cfg.gstPercent / 100));
-        gstPaise = order.amount - basePaise;
-        walletCreditMicroInr = walletService.paiseToMicroInr(basePaise);
-      }
-      if (bonusInr > 0) {
-        walletCreditMicroInr += walletService.inrToMicroInr(bonusInr);
-      }
-
       await prisma.payment_orders.create({
         data: {
           user_id: userId,
           pack_code: resolvedPackCode,
+          platform: resolvedPlatform,
           provider: 'razorpay',
           razorpay_order_id: order.order_id,
           receipt: finalReceipt,
           amount_paise: order.amount,
           currency: order.currency,
-          wallet_credit_micro_inr: walletCreditMicroInr,
-          gst_paise: gstPaise,
+          wallet_credit_micro_inr: gstInfo.walletCreditMicroInr,
+          gst_paise: gstInfo.gstPaise,
+          gst_rate_snapshot: gstInfo.gstRate,
           status: 'CREATED',
         },
       });
@@ -155,9 +169,11 @@ function createOrderAndVerifyHandlers(deps = {}) {
         currency: order.currency,
         receipt: finalReceipt,
         key_id: keyId || undefined,
+        platform: resolvedPlatform,
         pack_code: resolvedPackCode,
-        gst_paise: gstPaise,
-        wallet_credit_inr: walletService.microInrToInr(walletCreditMicroInr, 2),
+        gst_paise: gstInfo.gstPaise,
+        gst_percent: gstInfo.gstRate,
+        wallet_credit_inr: walletService.microInrToInr(gstInfo.walletCreditMicroInr, 2),
       });
     } catch (err) {
       console.error('[Billing] Create order error:', err);
@@ -226,6 +242,7 @@ function createOrderAndVerifyHandlers(deps = {}) {
         razorpayPaymentId: String(razorpay_payment_id).trim(),
         razorpaySignature: String(razorpay_signature).trim(),
         amountMicroInr: orderRecord.wallet_credit_micro_inr,
+        platform: orderRecord.platform || 'school',
         idempotencyKey: `rzp_order_${orderRecord.razorpay_order_id}`,
         metadata: {
           pack_code: orderRecord.pack_code,
@@ -234,6 +251,20 @@ function createOrderAndVerifyHandlers(deps = {}) {
         prismaClient: prisma,
         liveConfig: cfg,
       });
+
+      if (walletService.sendReceiptEmailOnce) {
+        setImmediate(() => {
+          walletService.sendReceiptEmailOnce({
+            orderRecord: { ...orderRecord, razorpay_payment_id: String(razorpay_payment_id).trim(), verified_at: new Date() },
+            razorpayPaymentId: String(razorpay_payment_id).trim(),
+            previousBalanceInr: creditResult.previousBalanceInr ?? null,
+            newBalanceInr: creditResult.wallet?.balance_inr ?? null,
+            prismaClient: prisma,
+            liveConfig: cfg,
+            emailSender: deps.sendReceiptEmail || undefined,
+          }).catch(() => {});
+        });
+      }
 
       return res.status(200).json({
         success: true,
@@ -324,16 +355,53 @@ function createBillingRouter(deps = {}) {
       if (!orderRecord) return res.status(200).json({ received: true });
 
       if (event === 'payment.captured' && orderRecord.status !== 'PAID') {
-        await walletService.creditWalletTopup({
+        const paidAmount = Number(paymentEntity.amount);
+        const paidCurrency = String(paymentEntity.currency || 'INR').toUpperCase();
+        if (
+          !Number.isFinite(paidAmount) ||
+          paidAmount !== Number(orderRecord.amount_paise) ||
+          paidCurrency !== String(orderRecord.currency || 'INR').toUpperCase()
+        ) {
+          console.error(
+            `[Billing] Webhook amount/currency mismatch for ${orderRecord.razorpay_order_id}: expected ${orderRecord.amount_paise} ${orderRecord.currency}, got ${paidAmount} ${paidCurrency}`
+          );
+          await prisma.payment_orders.update({
+            where: { id: orderRecord.id },
+            data: {
+              error_code: 'AMOUNT_MISMATCH',
+              error_description: `Expected ${orderRecord.amount_paise} ${orderRecord.currency}, received ${paidAmount} ${paidCurrency}`,
+            },
+          });
+          return res.status(200).json({ received: true, ignored: 'amount_mismatch' });
+        }
+
+        const cfg = await pricingConfig.getLivePricingConfig({ prismaClient: prisma });
+        const creditResult = await walletService.creditWalletTopup({
           userId: orderRecord.user_id,
           paymentOrderId: orderRecord.id,
           razorpayOrderId: orderRecord.razorpay_order_id,
           razorpayPaymentId: paymentEntity.id,
           amountMicroInr: orderRecord.wallet_credit_micro_inr,
+          platform: orderRecord.platform || 'school',
           idempotencyKey: `rzp_order_${orderRecord.razorpay_order_id}`,
           metadata: { source: 'razorpay_webhook', pack_code: orderRecord.pack_code },
           prismaClient: prisma,
+          liveConfig: cfg,
         });
+
+        if (walletService.sendReceiptEmailOnce) {
+          setImmediate(() => {
+            walletService.sendReceiptEmailOnce({
+              orderRecord: { ...orderRecord, razorpay_payment_id: paymentEntity.id, verified_at: new Date() },
+              razorpayPaymentId: paymentEntity.id,
+              previousBalanceInr: creditResult.previousBalanceInr ?? null,
+              newBalanceInr: creditResult.wallet?.balance_inr ?? null,
+              prismaClient: prisma,
+              liveConfig: cfg,
+              emailSender: deps.sendReceiptEmail || undefined,
+            }).catch(() => {});
+          });
+        }
       } else if (event === 'payment.failed' && orderRecord.status === 'CREATED') {
         await prisma.payment_orders.update({
           where: { id: orderRecord.id },

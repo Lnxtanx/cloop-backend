@@ -7,6 +7,7 @@ const express = require('express')
 const router = express.Router()
 const prisma = require('../../lib/prisma')
 const { authenticateToken } = require('../../middleware/auth')
+const { requireWalletBalance } = require('../../services/billing/wallet-service')
 
 // All routes require authentication
 router.use(authenticateToken)
@@ -15,7 +16,7 @@ router.use(authenticateToken)
  * POST /api/assessment/sessions
  * Create a new assessment session
  */
-router.post('/sessions', async (req, res) => {
+router.post('/sessions', requireWalletBalance(), async (req, res) => {
 	const userId = req.user?.user_id || req.user?.id || req.user?.userId
 	if (!userId) return res.status(401).json({ error: 'Authentication required' })
 

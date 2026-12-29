@@ -81,6 +81,9 @@ function handleAssessmentWsUpgrade(server) {
 			return
 		}
 
+		const sessionPlatform =
+			String(trackKey || '').startsWith('gig') || mode === 'gig' ? 'bolstar' : 'english_pro'
+		let startingBalanceInr = null
 		try {
 			const balanceCheck = await checkMinimumBalance(userId)
 			if (!balanceCheck.allowed) {
@@ -94,8 +97,18 @@ function handleAssessmentWsUpgrade(server) {
 				clientWs.close(4002, 'Insufficient wallet balance')
 				return
 			}
+			if (typeof balanceCheck.balanceExactInr === 'number') {
+				startingBalanceInr = balanceCheck.balanceExactInr
+			}
 		} catch (balErr) {
-			console.warn('[Voice WS] Balance check warning:', balErr.message)
+			console.error('[Voice WS] Balance check failed (failing closed):', balErr.message)
+			sendJson(clientWs, {
+				type: 'error',
+				code: 'BILLING_CHECK_UNAVAILABLE',
+				message: 'Billing check is temporarily unavailable. Please try again in a moment.',
+			})
+			clientWs.close(4503, 'Billing check unavailable')
+			return
 		}
 
 		const sid = parseInt(sessionId)
@@ -178,6 +191,10 @@ function handleAssessmentWsUpgrade(server) {
 				mode: mode || 'practice',
 			},
 			learnerProfile,
+			walletContext: {
+				startingBalanceInr,
+				platform: sessionPlatform,
+			},
 			client: {
 				send: (payload) => sendJson(clientWs, payload),
 				close: (code, reason) => {

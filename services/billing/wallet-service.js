@@ -8,6 +8,12 @@
 
 const prisma = require('../../lib/prisma');
 const { getLivePricingConfig, filterPacksByPlatform } = require('./pricing-config');
+const {
+  normalizePlatform,
+  sendPaymentReceiptEmail,
+  sendLowBalanceEmail,
+  sendQuotaExhaustedEmail,
+} = require('../email/resend-service');
 
 const MICRO_INR_PER_INR = 1_000_000;
 const MICRO_INR_PER_PAISA = 10_000;
@@ -26,6 +32,49 @@ function microInrToInr(microInr, digits = 4) {
 function paiseToMicroInr(paise) {
   const n = Math.max(0, Math.round(Number(paise) || 0));
   return BigInt(n) * BigInt(MICRO_INR_PER_PAISA);
+}
+
+/**
+ * Authoritative GST & wallet credit breakdown for a Razorpay order.
+ *
+ * - gstInclusive = true: User pays `amountPaise`, receives full `amountPaise` credit,
+ *   and `gstPaise` records the tax embedded inside `amountPaise` for receipts/invoices.
+ * - gstInclusive = false: `amountPaise` is the base credit amount; GST is added on top
+ *   so Razorpay collects `chargePaise = basePaise + gstPaise` while wallet receives `basePaise`.
+ */
+function computeGstBreakdown({ amountPaise, bonusInr = 0, gstPercent = 18, gstInclusive = true }) {
+  const cleanAmount = Math.max(0, Math.round(Number(amountPaise) || 0));
+  const cleanRate = Math.max(0, Number(gstPercent) || 0);
+
+  let chargePaise = cleanAmount;
+  let basePaise = cleanAmount;
+  let gstPaise = 0;
+
+  if (cleanRate > 0) {
+    if (gstInclusive) {
+      basePaise = Math.round(cleanAmount / (1 + cleanRate / 100));
+      gstPaise = cleanAmount - basePaise;
+      chargePaise = cleanAmount;
+    } else {
+      basePaise = cleanAmount;
+      gstPaise = Math.round(cleanAmount * (cleanRate / 100));
+      chargePaise = basePaise + gstPaise;
+    }
+  }
+
+  let walletCreditMicroInr = paiseToMicroInr(gstInclusive ? chargePaise : basePaise);
+  if (bonusInr > 0) {
+    walletCreditMicroInr += inrToMicroInr(bonusInr);
+  }
+
+  return {
+    chargePaise,
+    basePaise,
+    gstPaise,
+    gstRate: cleanRate,
+    gstInclusive: Boolean(gstInclusive),
+    walletCreditMicroInr,
+  };
 }
 
 function serializeWallet(wallet) {
@@ -106,7 +155,6 @@ async function ensureWalletInTx(tx, userId, freeTrialInr = 0) {
     }
     return created;
   } catch (err) {
-    // Handle concurrent first creation cleanly
     if (err?.code === 'P2002') {
       return tx.user_wallets.findUnique({ where: { user_id: uid } });
     }
@@ -166,6 +214,7 @@ async function getWalletSummary(userId, options = {}, prismaClient = prisma) {
     orders: orderRows.map((o) => ({
       id: o.id,
       pack_code: o.pack_code,
+      platform: o.platform || 'school',
       razorpay_order_id: o.razorpay_order_id,
       razorpay_payment_id: o.razorpay_payment_id,
       receipt: o.receipt,
@@ -173,6 +222,7 @@ async function getWalletSummary(userId, options = {}, prismaClient = prisma) {
       amount_inr: Number((o.amount_paise / 100).toFixed(2)),
       wallet_credit_inr: microInrToInr(o.wallet_credit_micro_inr, 2),
       gst_paise: o.gst_paise,
+      gst_rate_snapshot: o.gst_rate_snapshot !== null && o.gst_rate_snapshot !== undefined ? Number(o.gst_rate_snapshot) : null,
       currency: o.currency,
       status: o.status,
       verified_at: o.verified_at,
@@ -183,6 +233,7 @@ async function getWalletSummary(userId, options = {}, prismaClient = prisma) {
 
 /**
  * Idempotently credit wallet on verified Razorpay payment.
+ * Resets balance alert cooldowns when balance recovers above thresholds.
  */
 async function creditWalletTopup({
   userId,
@@ -191,6 +242,7 @@ async function creditWalletTopup({
   razorpayPaymentId = null,
   razorpaySignature = null,
   amountMicroInr,
+  platform = null,
   idempotencyKey,
   metadata = null,
   prismaClient = prisma,
@@ -208,7 +260,11 @@ async function creditWalletTopup({
     });
     if (existingLedger) {
       const wallet = await ensureWalletInTx(tx, userId, cfg.freeTrialInr);
-      return { alreadyCredited: true, wallet: serializeWallet(wallet), ledgerEntry: serializeLedgerEntry(existingLedger) };
+      return {
+        alreadyCredited: true,
+        wallet: serializeWallet(wallet),
+        ledgerEntry: serializeLedgerEntry(existingLedger),
+      };
     }
 
     let orderRecord = null;
@@ -242,14 +298,21 @@ async function creditWalletTopup({
     );
     const currentBalance = BigInt(locked[0].balance_micro_inr);
     const nextBalance = currentBalance + creditMicros;
+    const nextBalanceInr = microInrToInr(nextBalance, 4);
+    const resolvedPlatform = platform ? normalizePlatform(platform) : (orderRecord?.platform || null);
+
+    const updateData = {
+      balance_micro_inr: nextBalance,
+      lifetime_topup_micro_inr: { increment: creditMicros },
+      updated_at: new Date(),
+    };
+    if (resolvedPlatform) updateData.last_platform = resolvedPlatform;
+    if (nextBalanceInr >= cfg.minBalanceToStartInr) updateData.exhausted_alerted_at = null;
+    if (nextBalanceInr >= cfg.lowBalanceWarningInr) updateData.low_balance_alerted_at = null;
 
     const updatedWallet = await tx.user_wallets.update({
       where: { user_id: parseInt(userId, 10) },
-      data: {
-        balance_micro_inr: nextBalance,
-        lifetime_topup_micro_inr: { increment: creditMicros },
-        updated_at: new Date(),
-      },
+      data: updateData,
     });
 
     const ledgerEntry = await tx.wallet_ledger_entries.create({
@@ -266,12 +329,14 @@ async function creditWalletTopup({
           ...(metadata || {}),
           razorpay_order_id: razorpayOrderId,
           razorpay_payment_id: razorpayPaymentId,
+          platform: resolvedPlatform,
         },
       },
     });
 
     return {
       alreadyCredited: false,
+      previousBalanceInr: microInrToInr(currentBalance, 2),
       wallet: serializeWallet(updatedWallet),
       ledgerEntry: serializeLedgerEntry(ledgerEntry),
     };
@@ -279,18 +344,154 @@ async function creditWalletTopup({
 }
 
 /**
+ * Send payment receipt email exactly once across /verify-payment and /webhook.
+ * Never throws; stamps payment_orders.receipt_sent_at atomically before sending.
+ */
+async function sendReceiptEmailOnce({
+  orderRecord,
+  razorpayPaymentId = null,
+  previousBalanceInr = null,
+  newBalanceInr = null,
+  prismaClient = prisma,
+  liveConfig = null,
+  emailSender = sendPaymentReceiptEmail,
+}) {
+  if (!orderRecord?.id) return { sent: false, skipped: true };
+  if (!prismaClient?.users?.findUnique) return { sent: false, skipped: true };
+
+  // Atomically claim receipt slot so verify + webhook race never sends two emails
+  let claimed = true;
+  if (prismaClient.payment_orders?.updateMany) {
+    const claimRes = await prismaClient.payment_orders.updateMany({
+      where: { id: orderRecord.id, receipt_sent_at: null },
+      data: { receipt_sent_at: new Date() },
+    });
+    claimed = Boolean(claimRes?.count > 0);
+  }
+  if (!claimed) return { sent: false, alreadySent: true };
+
+  try {
+    const cfg = liveConfig || (await getLivePricingConfig({ prismaClient }));
+    const user = await prismaClient.users.findUnique({
+      where: { user_id: orderRecord.user_id },
+      select: { name: true, email: true },
+    });
+    if (!user?.email) return { sent: false, skipped: true };
+
+    const pack = orderRecord.pack_code
+      ? (cfg.packs || []).find((p) => p.code === orderRecord.pack_code)
+      : null;
+
+    const amountPaidInr = Number((orderRecord.amount_paise / 100).toFixed(2));
+    const gstAmountInr = Number(((orderRecord.gst_paise || 0) / 100).toFixed(2));
+    const gstPercent = orderRecord.gst_rate_snapshot !== null && orderRecord.gst_rate_snapshot !== undefined
+      ? Number(orderRecord.gst_rate_snapshot)
+      : (gstAmountInr > 0 ? cfg.gstPercent : 0);
+    const baseAmountInr = Number(Math.max(0, amountPaidInr - gstAmountInr).toFixed(2));
+    const creditAddedInr = microInrToInr(orderRecord.wallet_credit_micro_inr, 2);
+    const bonusInr = pack?.bonus_inr ? Number(pack.bonus_inr) : 0;
+    const resolvedNewBal = newBalanceInr !== null ? Number(newBalanceInr) : 0;
+    const resolvedPrevBal = previousBalanceInr !== null
+      ? Number(previousBalanceInr)
+      : Number((resolvedNewBal - creditAddedInr).toFixed(2));
+
+    const result = await emailSender({
+      to: user.email,
+      name: user.name,
+      platform: orderRecord.platform || pack?.platform || 'school',
+      receipt: orderRecord.receipt,
+      razorpayOrderId: orderRecord.razorpay_order_id,
+      razorpayPaymentId: razorpayPaymentId || orderRecord.razorpay_payment_id || '',
+      packLabel: pack?.label || 'Wallet Top-Up',
+      amountPaidInr,
+      baseAmountInr,
+      gstPercent,
+      gstAmountInr,
+      gstInclusive: cfg.gstInclusive,
+      creditAddedInr,
+      bonusInr,
+      previousBalanceInr: resolvedPrevBal,
+      newBalanceInr: resolvedNewBal,
+      paidAt: orderRecord.verified_at || new Date(),
+    });
+
+    if (!result?.sent && prismaClient.payment_orders?.update) {
+      await prismaClient.payment_orders.update({
+        where: { id: orderRecord.id },
+        data: { receipt_sent_at: null },
+      }).catch(() => {});
+    }
+    return result;
+  } catch (err) {
+    console.error('[Billing] Failed sending receipt email:', err.message);
+    if (prismaClient.payment_orders?.update) {
+      await prismaClient.payment_orders.update({
+        where: { id: orderRecord.id },
+        data: { receipt_sent_at: null },
+      }).catch(() => {});
+    }
+    return { sent: false, error: err.message };
+  }
+}
+
+async function dispatchBalanceAlertEmail({
+  userId,
+  alertType,
+  balanceInr,
+  platform,
+  cfg,
+  prismaClient = prisma,
+  lowBalanceSender = sendLowBalanceEmail,
+  exhaustedSender = sendQuotaExhaustedEmail,
+}) {
+  if (!alertType || !prismaClient?.users?.findUnique) return null;
+  try {
+    const user = await prismaClient.users.findUnique({
+      where: { user_id: parseInt(userId, 10) },
+      select: { name: true, email: true },
+    });
+    if (!user?.email) return null;
+
+    if (alertType === 'exhausted') {
+      return await exhaustedSender({
+        to: user.email,
+        name: user.name,
+        platform: platform || 'school',
+        balanceInr,
+        minStartInr: cfg.minBalanceToStartInr,
+      });
+    }
+    return await lowBalanceSender({
+      to: user.email,
+      name: user.name,
+      platform: platform || 'school',
+      balanceInr,
+      warningThresholdInr: cfg.lowBalanceWarningInr,
+      minStartInr: cfg.minBalanceToStartInr,
+    });
+  } catch (err) {
+    console.error(`[Billing] Failed sending ${alertType} email:`, err.message);
+    return null;
+  }
+}
+
+/**
  * Atomically debit a completed AI call's exact cost + margin from the user's wallet.
+ * Triggers one-time low-balance / quota-exhausted email alerts per depletion cycle.
  */
 async function debitWalletForUsage({
   userId,
   costBreakdown,
   featureArea,
   subFeature = null,
+  platform = null,
   aiTokenLogId = null,
   idempotencyKey,
   metadata = null,
   prismaClient = prisma,
   liveConfig = null,
+  lowBalanceSender = sendLowBalanceEmail,
+  exhaustedSender = sendQuotaExhaustedEmail,
 }) {
   const uid = parseInt(userId, 10);
   if (!Number.isFinite(uid) || uid <= 0 || !costBreakdown) return null;
@@ -304,31 +505,60 @@ async function debitWalletForUsage({
 
   const key = idempotencyKey || (aiTokenLogId ? `ai_log_${aiTokenLogId}` : `ai_debit_${uid}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
 
-  return prismaClient.$transaction(async (tx) => {
+  const txResult = await prismaClient.$transaction(async (tx) => {
     const existingLedger = await tx.wallet_ledger_entries.findUnique({
       where: { idempotency_key: key },
     });
     if (existingLedger) {
-      return { alreadyDebited: true, ledgerEntry: serializeLedgerEntry(existingLedger) };
+      return { alreadyDebited: true, ledgerEntry: serializeLedgerEntry(existingLedger), alertType: null };
     }
 
     await ensureWalletInTx(tx, uid, cfg.freeTrialInr);
 
     const locked = await tx.$queryRawUnsafe(
-      'SELECT user_id, balance_micro_inr FROM user_wallets WHERE user_id = $1 FOR UPDATE',
+      'SELECT user_id, balance_micro_inr, low_balance_alerted_at, exhausted_alerted_at, last_platform FROM user_wallets WHERE user_id = $1 FOR UPDATE',
       uid
     );
     const currentBalance = BigInt(locked[0].balance_micro_inr);
     const nextBalance = currentBalance - debitMicros;
+    const nextBalanceInr = microInrToInr(nextBalance, 4);
+
+    const inferredPlatform = platform
+      ? normalizePlatform(platform)
+      : (metadata?.platform
+          ? normalizePlatform(metadata.platform)
+          : (featureArea === 'voice_session' && String(metadata?.trackKey || '').startsWith('gig')
+              ? 'bolstar'
+              : (featureArea === 'voice_session' ? 'english_pro' : (locked[0].last_platform || 'school'))));
+
+    const updateData = {
+      balance_micro_inr: nextBalance,
+      lifetime_billed_micro_inr: { increment: debitMicros },
+      lifetime_provider_cost_micro_inr: { increment: providerCostMicroInr },
+      updated_at: new Date(),
+    };
+    if (inferredPlatform && inferredPlatform !== locked[0].last_platform) {
+      updateData.last_platform = inferredPlatform;
+    }
+
+    let alertType = null;
+    if (cfg.enforceWalletBalance) {
+      if ((nextBalanceInr <= 0 || nextBalanceInr < cfg.minBalanceToStartInr) && !locked[0].exhausted_alerted_at) {
+        updateData.exhausted_alerted_at = new Date();
+        alertType = 'exhausted';
+      } else if (
+        nextBalanceInr >= cfg.minBalanceToStartInr &&
+        nextBalanceInr < cfg.lowBalanceWarningInr &&
+        !locked[0].low_balance_alerted_at
+      ) {
+        updateData.low_balance_alerted_at = new Date();
+        alertType = 'low_balance';
+      }
+    }
 
     const updatedWallet = await tx.user_wallets.update({
       where: { user_id: uid },
-      data: {
-        balance_micro_inr: nextBalance,
-        lifetime_billed_micro_inr: { increment: debitMicros },
-        lifetime_provider_cost_micro_inr: { increment: providerCostMicroInr },
-        updated_at: new Date(),
-      },
+      data: updateData,
     });
 
     const ledgerEntry = await tx.wallet_ledger_entries.create({
@@ -351,6 +581,7 @@ async function debitWalletForUsage({
         idempotency_key: key,
         metadata: {
           ...(metadata || {}),
+          platform: inferredPlatform,
           tokens: costBreakdown.tokens,
           rates_usd_per_1m: costBreakdown.rates_usd_per_1m,
         },
@@ -361,8 +592,28 @@ async function debitWalletForUsage({
       alreadyDebited: false,
       wallet: serializeWallet(updatedWallet),
       ledgerEntry: serializeLedgerEntry(ledgerEntry),
+      alertType,
+      alertPlatform: inferredPlatform,
     };
   });
+
+  if (txResult?.alertType && !txResult.alreadyDebited) {
+    // Non-blocking balance alert email; never delays or fails debit
+    setImmediate(() => {
+      dispatchBalanceAlertEmail({
+        userId: uid,
+        alertType: txResult.alertType,
+        balanceInr: txResult.wallet.balance_inr,
+        platform: txResult.alertPlatform,
+        cfg,
+        prismaClient,
+        lowBalanceSender,
+        exhaustedSender,
+      }).catch(() => {});
+    });
+  }
+
+  return txResult;
 }
 
 async function checkMinimumBalance(userId, reqUser = null, prismaClient = prisma, liveConfig = null) {
@@ -395,11 +646,14 @@ async function checkMinimumBalance(userId, reqUser = null, prismaClient = prisma
 
 /**
  * Express middleware gating AI generation endpoints behind minimum wallet balance.
+ * Fails closed (HTTP 503) if billing check encounters an unexpected DB error.
  */
-function requireWalletBalance(prismaClient = prisma) {
+function requireWalletBalance(prismaClient = prisma, options = {}) {
+  const skipIf = typeof options.skipIf === 'function' ? options.skipIf : null;
   return async (req, res, next) => {
     try {
-      const userId = req.user?.user_id ?? req.user?.userId ?? req.user?.id;
+      if (skipIf && skipIf(req)) return next();
+      const userId = req.user?.user_id ?? req.user?.userId ?? req.user?.id ?? req.userId;
       if (!userId) return next();
 
       const check = await checkMinimumBalance(userId, req.user, prismaClient);
@@ -414,9 +668,11 @@ function requireWalletBalance(prismaClient = prisma) {
       req.walletCheck = check;
       return next();
     } catch (err) {
-      // Fail-open safely only on unexpected billing read failures? No—log and proceed if DB settings missing.
-      console.error('[WalletGuard] Balance check failed:', err.message);
-      return next();
+      console.error('[WalletGuard] Balance check failed (failing closed):', err.message);
+      return res.status(503).json({
+        error: 'Billing verification is temporarily unavailable. Please try again shortly.',
+        code: 'BILLING_CHECK_UNAVAILABLE',
+      });
     }
   };
 }
@@ -427,11 +683,14 @@ module.exports = {
   inrToMicroInr,
   microInrToInr,
   paiseToMicroInr,
+  computeGstBreakdown,
   serializeWallet,
   serializeLedgerEntry,
   getOrCreateWallet,
   getWalletSummary,
   creditWalletTopup,
+  sendReceiptEmailOnce,
+  dispatchBalanceAlertEmail,
   debitWalletForUsage,
   checkMinimumBalance,
   requireWalletBalance,

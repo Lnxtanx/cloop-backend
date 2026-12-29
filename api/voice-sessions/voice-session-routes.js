@@ -9,6 +9,7 @@ const { consolidateSessionErrors } = require('../../ai/agents/english-voice/eval
 const { getFluencyDashboardData } = require('../../ai/agents/english-voice/reporting/dashboard')
 const { gig, grad } = require('../../ai/agents/english-voice/courses')
 const s3Storage = require('../../services/english-voice/audio-storage')
+const { requireWalletBalance } = require('../../services/billing/wallet-service')
 
 /**
  * Middleware: Verify user auth from Bearer token
@@ -174,7 +175,7 @@ router.get('/catalog', async (req, res) => {
  * POST /api/voice-sessions
  * Create a new voice session
  */
-router.post('/', async (req, res) => {
+router.post('/', requireWalletBalance(), async (req, res) => {
   try {
     const { trackKey, chapterKey, mode } = req.body || {}
 

@@ -48,8 +48,14 @@ const VOICE_GREETING = 'Hello! I am ready to practise. Please greet me warmly in
 const ASSESSMENT_GREETING = 'Please start the assessment by greeting me warmly and asking your first question.'
 const WRAP_UP_TRIGGER = 'We have finished practising for today! Please say a warm closing line and call the end_session function now.'
 
-function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = {} }) {
+function createEnglishVoiceAgent({ session, learnerProfile = {}, walletContext = null, client, deps = {} }) {
 	const state = createSessionState(session)
+	const sessionPlatform = walletContext?.platform ||
+		(String(state.trackKey || '').startsWith('gig') || state.mode === 'gig' ? 'bolstar' : 'english_pro')
+	const BALANCE_CHECK_INTERVAL_MS = deps.balanceCheckIntervalMs !== undefined ? deps.balanceCheckIntervalMs : 15_000
+	const LOW_BALANCE_WARN_INR = 3.0
+	const CUTOFF_GRACE_INR = 0.5
+	let balanceWatchdogTimer = null
 
 	const uploadConversationAudio = deps.uploadConversationAudio || defaultUploadConversationAudio
 	const createLiveSessionImpl = deps.createLiveSession || createLiveSession
@@ -229,7 +235,161 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 		if (timeCheckTimer.unref) timeCheckTimer.unref()
 	}
 
+	function clearBalanceWatchdog() {
+		if (balanceWatchdogTimer) {
+			clearInterval(balanceWatchdogTimer)
+			balanceWatchdogTimer = null
+		}
+	}
+
+	async function finalizeQuotaExhausted(estimatedRemainingInr) {
+		if (state.quotaExhausted || state.sessionCompleted) return
+		state.quotaExhausted = true
+		state.sessionCompleted = true
+		clearTimeCheck()
+		clearBalanceWatchdog()
+
+		const durationSec = sessionDurationSec(state)
+		const userWords = countUserWords(state)
+		const safeRemaining = Number(Math.max(0, estimatedRemainingInr).toFixed(2))
+		console.warn(`🛑 [EnglishVoice] Session ${state.sessionId} stopped mid-session: wallet quota exhausted (est remaining ₹${safeRemaining})`)
+
+		try {
+			flushAiStretcher()
+			const pendingTurn = takeUserTurn(state, FLUSH_TURN_MIN_LENGTH)
+			if (pendingTurn) persistTurn(pendingTurn, 'user')
+		} catch (_) {}
+
+		if (geminiSession && geminiSession.isOpen()) {
+			geminiSession.close(1000, 'Wallet balance exhausted')
+		}
+
+		const prisma = getPrisma()
+		if (state.isVoiceSession && state.sessionId) {
+			prisma.voice_sessions.update({
+				where: { id: state.sessionId },
+				data: {
+					status: 'COMPLETED',
+					completed_at: new Date(),
+					duration_seconds: durationSec,
+					words_spoken: userWords,
+					summary_text: 'Session paused because your wallet balance ran out. Top up to continue practicing!',
+					...(state.loggedAttempts.length > 0 ? { attempt_log: state.loggedAttempts } : {}),
+				},
+			}).catch(() => {})
+
+			if (!state.audioUploaded && !state.audioUploading && state.audioChunks.length > 0) {
+				state.audioUploading = true
+				uploadConversationAudio(state).then((s3Url) => {
+					if (s3Url) {
+						prisma.voice_sessions.update({
+							where: { id: state.sessionId },
+							data: { audio_url: s3Url },
+						}).catch(() => {})
+					}
+				}).catch(() => {}).finally(() => {
+					state.audioUploading = false
+				})
+			}
+		}
+
+		if (!state.tokensLogged) {
+			state.tokensLogged = true
+			const usage = estimateTokenUsage(state, 'client_closed')
+			recordTokenUsage({
+				userId: state.userId,
+				featureArea: state.isVoiceSession ? 'voice_session' : 'assessment',
+				subFeature: 'live_audio',
+				provider: 'google',
+				modelName: modelName(),
+				promptTokens: usage.promptTokens,
+				completionTokens: usage.completionTokens,
+				totalTokens: usage.totalTokens,
+				audioInputTokens: usage.audioInputTokens,
+				audioOutputTokens: usage.audioOutputTokens,
+				requestDurationMs: durationSec * 1000,
+				status: 'success',
+				metadata: {
+					sessionId: state.sessionId,
+					trackKey: state.trackKey,
+					chapterKey: state.chapterKey,
+					platform: sessionPlatform,
+					durationSeconds: durationSec,
+					wordsSpoken: userWords,
+					exitReason: 'insufficient_balance',
+					audio_input_tokens: usage.audioInputTokens,
+					audio_output_tokens: usage.audioOutputTokens,
+					text_input_tokens: usage.textInputTokens,
+				},
+			})
+		}
+
+		sendToClient({
+			type: 'session_quota_exhausted',
+			code: 'INSUFFICIENT_BALANCE',
+			message: 'Your wallet balance has run out. Please top up to continue your practice.',
+			balance_inr: safeRemaining,
+			sessionId: state.sessionId,
+			durationSeconds: durationSec,
+		})
+		try {
+			client.close(4002, 'Insufficient wallet balance')
+		} catch (_) {}
+	}
+
+	async function checkLiveBalance() {
+		if (state.sessionCompleted || state.quotaExhausted) return
+		if (typeof walletContext?.startingBalanceInr !== 'number') return
+		try {
+			const pricingConfigMod = deps.getLivePricingConfig
+				? deps.getLivePricingConfig
+				: require('../../../services/billing/pricing-config').getLivePricingConfig
+			const { calculateTokenCost } = require('../../providers/telemetry/cost-calculator')
+			const liveConfig = await pricingConfigMod()
+			if (liveConfig && liveConfig.enforceWalletBalance === false) return
+
+			const usage = estimateTokenUsage(state, 'completed')
+			const cost = calculateTokenCost({
+				provider: 'google',
+				modelName: modelName(),
+				promptTokens: usage.promptTokens,
+				completionTokens: usage.completionTokens,
+				totalTokens: usage.totalTokens,
+				audioInputTokens: usage.audioInputTokens,
+				audioOutputTokens: usage.audioOutputTokens,
+				metadata: {
+					audio_input_tokens: usage.audioInputTokens,
+					audio_output_tokens: usage.audioOutputTokens,
+				},
+				pricingConfig: liveConfig,
+			})
+			const remainingInr = walletContext.startingBalanceInr - (cost.billing_with_margin?.charge_inr || 0)
+			if (remainingInr <= CUTOFF_GRACE_INR) {
+				await finalizeQuotaExhausted(remainingInr)
+			} else if (remainingInr <= LOW_BALANCE_WARN_INR && !state.lowBalanceWarned) {
+				state.lowBalanceWarned = true
+				sendToClient({
+					type: 'low_balance_warning',
+					remaining_inr: Number(remainingInr.toFixed(2)),
+					message: `Low wallet balance (~₹${remainingInr.toFixed(2)} left). This session will pause soon.`,
+				})
+			}
+		} catch (err) {
+			console.warn('[EnglishVoice] Live balance watchdog warning:', err.message)
+		}
+	}
+
+	function startBalanceWatchdog() {
+		if (balanceWatchdogTimer || BALANCE_CHECK_INTERVAL_MS <= 0) return
+		if (typeof walletContext?.startingBalanceInr !== 'number' || deps.disableBalanceWatchdog) return
+		balanceWatchdogTimer = setInterval(() => {
+			checkLiveBalance().catch(() => {})
+		}, BALANCE_CHECK_INTERVAL_MS)
+		if (balanceWatchdogTimer.unref) balanceWatchdogTimer.unref()
+	}
+
 	function clearTimeCheck() {
+		clearBalanceWatchdog()
 		if (twoMinLeftTimer) {
 			clearTimeout(twoMinLeftTimer)
 			twoMinLeftTimer = null
@@ -402,6 +562,7 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 			}
 			await geminiSession.connect()
 			scheduleTimeCheck()
+			startBalanceWatchdog()
 			return true
 		} catch (err) {
 			console.error('❌ [EnglishVoice] Failed to connect to Gemini Live:', err.message)
@@ -420,6 +581,7 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 		if (!parsed || typeof parsed !== 'object') return
 		try {
 			if (parsed.type === 'audio_chunk') {
+				if (state.quotaExhausted || state.sessionCompleted) return
 				appendUserAudioChunk(state, { data: parsed.data, mimeType: parsed.mimeType })
 				if (geminiSession && geminiSession.isOpen()) {
 					geminiSession.sendAudio({
@@ -514,6 +676,9 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 				status: 'success',
 				metadata: {
 					sessionId: state.sessionId,
+					trackKey: state.trackKey,
+					chapterKey: state.chapterKey,
+					platform: sessionPlatform,
 					durationSeconds: durationSec,
 					wordsSpoken: userWords,
 					exitReason: 'client_closed',
@@ -847,6 +1012,7 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 								sessionId: state.sessionId,
 								trackKey: state.trackKey,
 								chapterKey: state.chapterKey,
+								platform: sessionPlatform,
 								durationSeconds: durationSec,
 								questionsAsked: args.questions_asked || state.questionCount,
 								wordsSpoken: userWords,
@@ -888,6 +1054,7 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 			} else if (name === 'submit_speaking_evaluation') {
 				// Legacy assessment handler
 				state.sessionCompleted = true
+				clearTimeCheck()
 				const durationSec = sessionDurationSec(state)
 
 				try {
@@ -938,6 +1105,34 @@ function createEnglishVoiceAgent({ session, learnerProfile = {}, client, deps = 
 							completed_at: new Date(),
 						},
 					})
+
+					if (!state.tokensLogged) {
+						state.tokensLogged = true
+						const usage = estimateTokenUsage(state, 'completed')
+						recordTokenUsage({
+							userId: state.userId,
+							featureArea: 'assessment',
+							subFeature: 'live_audio',
+							provider: 'google',
+							modelName: modelName(),
+							promptTokens: usage.promptTokens,
+							completionTokens: usage.completionTokens,
+							totalTokens: usage.totalTokens,
+							audioInputTokens: usage.audioInputTokens,
+							audioOutputTokens: usage.audioOutputTokens,
+							requestDurationMs: durationSec * 1000,
+							status: 'success',
+							metadata: {
+								sessionId: state.sessionId,
+								platform: sessionPlatform,
+								durationSeconds: durationSec,
+								exitReason: 'assessment_completed',
+								audio_input_tokens: usage.audioInputTokens,
+								audio_output_tokens: usage.audioOutputTokens,
+								text_input_tokens: usage.textInputTokens,
+							},
+						})
+					}
 
 					sendToClient({
 						type: 'assessment_completed',

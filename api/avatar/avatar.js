@@ -18,6 +18,7 @@ const { authenticateToken } = require('../../middleware/auth');
 const prisma = require('../../lib/prisma');
 const tavus = require('../../services/avatar/tavus-client');
 const budget = require('../../services/avatar/budget');
+const { checkMinimumBalance } = require('../../services/billing/wallet-service');
 const {
   INDIAN_LANGUAGES,
   FEMALE_FACES,
@@ -108,6 +109,26 @@ const userId = requireUserId(req, res);
     if (userId === null) return;
 
     const testMode = Boolean(req.body && req.body.testMode);
+
+    if (!testMode) {
+      try {
+        const walletCheck = await checkMinimumBalance(userId, req.user);
+        if (!walletCheck.allowed) {
+          return res.status(402).json({
+            error: 'Insufficient pay-as-you-go balance. Please top up your wallet to continue.',
+            code: 'INSUFFICIENT_BALANCE',
+            balance_inr: walletCheck.balanceInr,
+            required_inr: walletCheck.minRequiredInr,
+          });
+        }
+      } catch (balErr) {
+        console.error('[avatar] Wallet check failed (failing closed):', balErr.message);
+        return res.status(503).json({
+          error: 'Billing verification is temporarily unavailable. Please try again shortly.',
+          code: 'BILLING_CHECK_UNAVAILABLE',
+        });
+      }
+    }
 
     const verdict = budget.check(userId, { testMode });
     if (!verdict.allowed) {

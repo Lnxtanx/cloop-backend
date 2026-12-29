@@ -2,7 +2,7 @@ const express = require('express')
 const router = express.Router()
 const axios = require('axios')
 const { authenticateToken } = require('../../middleware/auth')
-const { requireWalletBalance } = require('../../services/billing/wallet-service')
+const { requireWalletBalance, checkMinimumBalance } = require('../../services/billing/wallet-service')
 const { generateTopicChatResponse, generateTopicGreeting, generateTopicGoals, filterGoalsForStartingTopic } = require('../../services/topic-chat/topic-chat')
 const { publicChatProcess } = require('../../services/tutor-core/public-feedback')
 const { invokeModel } = require('../../services/ai/deepseek-client')
@@ -721,6 +721,24 @@ router.get('/:topicId', authenticateToken, async (req, res) => {
 				console.warn('[topic-chats] AKG resolution non-fatal:', akgErr.message);
 			}
 
+			try {
+				const balCheck = await checkMinimumBalance(user_id, req.user);
+				if (!balCheck.allowed) {
+					return res.status(402).json({
+						error: 'Insufficient pay-as-you-go balance. Please top up your wallet to start this topic.',
+						code: 'INSUFFICIENT_BALANCE',
+						balance_inr: balCheck.balanceInr,
+						required_inr: balCheck.minRequiredInr,
+					});
+				}
+			} catch (balErr) {
+				console.error('[topic-chats] Greeting wallet check failed:', balErr.message);
+				return res.status(503).json({
+					error: 'Billing verification is temporarily unavailable. Please try again shortly.',
+					code: 'BILLING_CHECK_UNAVAILABLE',
+				});
+			}
+
 			// Generate greeting with goals, authentic NCERT textbook content, and AKG prior anchor context
 			const authenticTextbook = topic.textbook_content || topic.content || '';
 			const greetingData = await generateTopicGreeting(topic.title, authenticTextbook, topicGoals, userProfile, akgContext, authenticTextbook)
@@ -822,6 +840,23 @@ router.get('/:topicId', authenticateToken, async (req, res) => {
 
 		// If no goals exist, generate them
 		if (topicGoals.length === 0) {
+			try {
+				const balCheck = await checkMinimumBalance(user_id, req.user);
+				if (!balCheck.allowed) {
+					return res.status(402).json({
+						error: 'Insufficient pay-as-you-go balance. Please top up your wallet to start this topic.',
+						code: 'INSUFFICIENT_BALANCE',
+						balance_inr: balCheck.balanceInr,
+						required_inr: balCheck.minRequiredInr,
+					});
+				}
+			} catch (balErr) {
+				console.error('[topic-chats] Goals wallet check failed:', balErr.message);
+				return res.status(503).json({
+					error: 'Billing verification is temporarily unavailable. Please try again shortly.',
+					code: 'BILLING_CHECK_UNAVAILABLE',
+				});
+			}
 			const goalsData = await generateTopicGoals(topic.title, topic.content)
 
 			// Save generated goals
@@ -2765,7 +2800,7 @@ async function generateTopicWrap(userId, topicId) {
  * POST /api/topic-chats/:topicId/wrap
  * Progressive Session Wrap Endpoint - fetches or generates completion cards
  */
-router.post('/:topicId/wrap', authenticateToken, async (req, res) => {
+router.post('/:topicId/wrap', authenticateToken, requireWalletBalance(), async (req, res) => {
 	let user_id = req.user?.user_id;
 	const { topicId } = req.params;
 
@@ -2793,7 +2828,7 @@ router.post('/:topicId/wrap', authenticateToken, async (req, res) => {
  * POST /api/topic-chats/:topicId/option
  * Handle user selecting an option (e.g., "Got it" or "Explain") from a corrected bubble
  */
-router.post('/:topicId/option', authenticateToken, async (req, res) => {
+router.post('/:topicId/option', authenticateToken, requireWalletBalance(undefined, { skipIf: (req) => req.body?.option === 'End Session' }), async (req, res) => {
 	let user_id = req.user?.user_id;
 	const { topicId } = req.params;
 	const { chatId, option } = req.body;

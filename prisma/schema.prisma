@@ -1257,21 +1257,25 @@ model billing_topup_packs {
 }
 
 model user_wallets {
-  user_id                        Int      @id
-  balance_micro_inr              BigInt   @default(0)
-  lifetime_topup_micro_inr       BigInt   @default(0)
-  lifetime_billed_micro_inr      BigInt   @default(0)
-  lifetime_provider_cost_micro_inr BigInt @default(0)
-  trial_claimed                  Boolean  @default(false)
-  updated_at                     DateTime @default(now()) @updatedAt @db.Timestamp(6)
+  user_id                        Int       @id
+  balance_micro_inr              BigInt    @default(0)
+  lifetime_topup_micro_inr       BigInt    @default(0)
+  lifetime_billed_micro_inr      BigInt    @default(0)
+  lifetime_provider_cost_micro_inr BigInt  @default(0)
+  trial_claimed                  Boolean   @default(false)
+  low_balance_alerted_at         DateTime? @db.Timestamp(6)
+  exhausted_alerted_at           DateTime? @db.Timestamp(6)
+  last_platform                  String?   @db.VarChar(30)
+  updated_at                     DateTime  @default(now()) @updatedAt @db.Timestamp(6)
 
-  user                           users    @relation(fields: [user_id], references: [user_id], onDelete: Cascade)
+  user                           users     @relation(fields: [user_id], references: [user_id], onDelete: Cascade)
 }
 
 model payment_orders {
   id                      Int       @id @default(autoincrement())
   user_id                 Int
   pack_code               String?   @db.VarChar(50)
+  platform                String    @default("school") @db.VarChar(30)
   provider                String    @default("razorpay") @db.VarChar(30)
   razorpay_order_id       String    @unique @db.VarChar(100)
   razorpay_payment_id     String?   @unique @db.VarChar(100)
@@ -1281,6 +1285,8 @@ model payment_orders {
   currency                String    @default("INR") @db.VarChar(10)
   wallet_credit_micro_inr BigInt
   gst_paise               Int       @default(0)
+  gst_rate_snapshot       Decimal?  @db.Decimal(5, 2)
+  receipt_sent_at         DateTime? @db.Timestamp(6)
   status                  String    @default("CREATED") @db.VarChar(30)
   error_code              String?   @db.VarChar(80)
   error_description       String?   @db.Text

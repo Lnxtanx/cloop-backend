@@ -395,3 +395,168 @@ test('Billing endpoints enforce >=100 paise, reject bad HMAC signatures, and cre
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test('GST math, multi-brand billing senders, receipt idempotency, webhook checks, and fail-closed guard', async () => {
+  const { computeGstBreakdown, sendReceiptEmailOnce, creditWalletTopup } = require('./wallet-service');
+  const { getBrandConfig } = require('../email/resend-service');
+  const { createBillingRouter } = require('../../api/billing/billing');
+
+  // 1. GST inclusive (₹49 paid -> ₹49 credit, embedded 18% GST recorded)
+  const inc = computeGstBreakdown({ amountPaise: 4900, gstPercent: 18, gstInclusive: true });
+  assert.equal(inc.chargePaise, 4900);
+  assert.equal(inc.basePaise, 4153);
+  assert.equal(inc.gstPaise, 747);
+  assert.equal(inc.walletCreditMicroInr, inrToMicroInr(49));
+
+  // 2. GST exclusive (₹100 base -> ₹118 charged, ₹100 credit, ₹18 GST)
+  const exc = computeGstBreakdown({ amountPaise: 10000, gstPercent: 18, gstInclusive: false });
+  assert.equal(exc.chargePaise, 11800);
+  assert.equal(exc.basePaise, 10000);
+  assert.equal(exc.gstPaise, 1800);
+  assert.equal(exc.walletCreditMicroInr, inrToMicroInr(100));
+
+  // 3. Separate billing sender display names per platform
+  assert.match(getBrandConfig('bolstar').billingFrom, /BolStar Billing <billing@cloopapp\.com>/);
+  assert.match(getBrandConfig('english_pro').billingFrom, /Cloop English Billing <billing@cloopapp\.com>/);
+  assert.match(getBrandConfig('school').billingFrom, /Cloop Billing <billing@cloopapp\.com>/);
+
+  // 4. Receipt email idempotency (second call skipped)
+  let sentCount = 0;
+  const orderRow = {
+    id: 55,
+    user_id: 9,
+    pack_code: 'bolstar_49',
+    platform: 'bolstar',
+    razorpay_order_id: 'order_rcpt_55',
+    razorpay_payment_id: 'pay_rcpt_55',
+    receipt: 'rcpt_55',
+    amount_paise: 4900,
+    gst_paise: 747,
+    gst_rate_snapshot: 18,
+    wallet_credit_micro_inr: inrToMicroInr(49),
+    receipt_sent_at: null,
+    verified_at: new Date(),
+  };
+  const rcptPrisma = {
+    billing_settings: { findUnique: async () => ({ id: 1, gst_percent: '18', gst_inclusive: true }) },
+    ai_model_pricing_rates: { findMany: async () => [] },
+    billing_topup_packs: { findMany: async () => [] },
+    payment_orders: {
+      updateMany: async ({ where, data }) => {
+        if (where.id === orderRow.id && orderRow.receipt_sent_at === null) {
+          orderRow.receipt_sent_at = data.receipt_sent_at;
+          return { count: 1 };
+        }
+        return { count: 0 };
+      },
+      update: async ({ data }) => Object.assign(orderRow, data),
+    },
+    users: { findUnique: async () => ({ name: 'Asha', email: 'asha@example.com' }) },
+  };
+  const fakeSend = async () => { sentCount += 1; return { sent: true, messageId: 're_1' }; };
+  await sendReceiptEmailOnce({ orderRecord: orderRow, previousBalanceInr: -3.24, newBalanceInr: 45.76, prismaClient: rcptPrisma, emailSender: fakeSend });
+  await sendReceiptEmailOnce({ orderRecord: orderRow, previousBalanceInr: -3.24, newBalanceInr: 45.76, prismaClient: rcptPrisma, emailSender: fakeSend });
+  assert.equal(sentCount, 1);
+
+  // 5. Alert flags reset when top-up recovers above thresholds
+  const walletState = {
+    user_id: 9,
+    balance_micro_inr: inrToMicroInr(-3.24),
+    lifetime_topup_micro_inr: 0n,
+    lifetime_billed_micro_inr: 0n,
+    lifetime_provider_cost_micro_inr: 0n,
+    trial_claimed: true,
+    low_balance_alerted_at: new Date(),
+    exhausted_alerted_at: new Date(),
+    last_platform: 'bolstar',
+  };
+  const resetPrisma = {
+    billing_settings: { findUnique: async () => ({ id: 1, min_balance_to_start_inr: '5.00', low_balance_warning_inr: '15.00', enforce_wallet_balance: true }) },
+    ai_model_pricing_rates: { findMany: async () => [] },
+    billing_topup_packs: { findMany: async () => [] },
+    user_wallets: {
+      findUnique: async () => walletState,
+      update: async ({ data }) => Object.assign(walletState, data),
+    },
+    wallet_ledger_entries: {
+      findUnique: async () => null,
+      create: async ({ data }) => ({ id: 1n, ...data, created_at: new Date() }),
+    },
+    $queryRawUnsafe: async () => [walletState],
+    $transaction: async (fn) => fn(resetPrisma),
+  };
+  const topupRes = await creditWalletTopup({
+    userId: 9,
+    amountMicroInr: inrToMicroInr(49),
+    platform: 'bolstar',
+    idempotencyKey: 'topup_reset_test',
+    prismaClient: resetPrisma,
+  });
+  assert.equal(topupRes.previousBalanceInr, -3.24);
+  assert.equal(walletState.low_balance_alerted_at, null);
+  assert.equal(walletState.exhausted_alerted_at, null);
+
+  // 6. Webhook rejects mismatched amount
+  const prevSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
+  process.env.RAZORPAY_WEBHOOK_SECRET = 'wh_test_secret';
+  const whOrder = {
+    id: 77,
+    user_id: 9,
+    pack_code: 'bolstar_49',
+    platform: 'bolstar',
+    razorpay_order_id: 'order_wh_77',
+    amount_paise: 4900,
+    currency: 'INR',
+    wallet_credit_micro_inr: inrToMicroInr(49),
+    status: 'CREATED',
+  };
+  const whPrisma = {
+    billing_settings: resetPrisma.billing_settings,
+    ai_model_pricing_rates: { findMany: async () => [] },
+    billing_topup_packs: { findMany: async () => [] },
+    payment_orders: {
+      findUnique: async () => whOrder,
+      update: async ({ data }) => Object.assign(whOrder, data),
+    },
+  };
+  const whApp = express();
+  whApp.use(express.json({ verify: (req, _res, buf) => { req.rawBody = buf; } }));
+  whApp.use('/api/billing', createBillingRouter({ prisma: whPrisma }));
+  const whServer = await new Promise((resolve) => {
+    const s = whApp.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  try {
+    const badPayload = JSON.stringify({
+      event: 'payment.captured',
+      payload: { payment: { entity: { id: 'pay_bad', order_id: 'order_wh_77', amount: 100, currency: 'INR' } } },
+    });
+    const whSig = crypto.createHmac('sha256', 'wh_test_secret').update(badPayload).digest('hex');
+    const whRes = await requestJson(whServer, 'POST', '/api/billing/webhook', JSON.parse(badPayload), { 'x-razorpay-signature': whSig });
+    assert.equal(whRes.status, 200);
+    assert.equal(whRes.body.ignored, 'amount_mismatch');
+    assert.equal(whOrder.error_code, 'AMOUNT_MISMATCH');
+    assert.equal(whOrder.status, 'CREATED');
+  } finally {
+    if (prevSecret === undefined) delete process.env.RAZORPAY_WEBHOOK_SECRET;
+    else process.env.RAZORPAY_WEBHOOK_SECRET = prevSecret;
+    await new Promise((resolve) => whServer.close(resolve));
+  }
+
+  // 7. requireWalletBalance fails closed (503) on DB failure
+  const failingPrisma = {
+    billing_settings: { findUnique: async () => { throw new Error('DB down'); } },
+    ai_model_pricing_rates: { findMany: async () => [] },
+    billing_topup_packs: { findMany: async () => [] },
+    user_wallets: { findUnique: async () => { throw new Error('DB down'); } },
+  };
+  const failGuard = requireWalletBalance(failingPrisma);
+  let failStatus = null;
+  let failBody = null;
+  await failGuard(
+    { user: { user_id: 999 } },
+    { status: (c) => ({ json: (b) => { failStatus = c; failBody = b; } }) },
+    () => { throw new Error('Must fail closed'); }
+  );
+  assert.equal(failStatus, 503);
+  assert.equal(failBody.code, 'BILLING_CHECK_UNAVAILABLE');
+});
